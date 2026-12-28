@@ -1,0 +1,470 @@
+/**
+ * Työaika & Ajopäiväkirja Pro – Google Apps Script -rajapinta
+ * Tukee:
+ *  - action=ping       : Yhteystesti
+ *  - action=sync       : Kaksisuuntainen synkronointi PWA <-> Google Sheets
+ *  - action=calcRoute  : Google Maps -reitti- ja kilometrilaskuri
+ *  - action=logTrip    : Automaattinen ajo MacroDroidista (lähtö + saapuminen kerralla)
+ *  - action=tripStart  : Vaihtoehtoinen 2-vaiheinen alku (tallentaa lähtöpisteen)
+ *  - action=tripEnd    : Vaihtoehtoinen 2-vaiheinen loppu (laskee matkan ja kirjaa ajon)
+ */
+
+const API_TOKEN = 'vaihda-tama-omaan-salasanaasi'; // Jätä tyhjäksi '', jos et halua tunnistautumista
+const TIMEZONE = 'Europe/Helsinki';
+const MIN_TRIP_KM = 0.3; // Ohita alle 300 m siirrot / pihassa virtojen kytkemiset
+
+const SCHEMAS = {
+  Kirjaukset: [
+    'id', 'date', 'client', 'product', 'startTime', 'endTime',
+    'breakMin', 'rawMin', 'qty', 'unit', 'unitPrice', 'vatRate',
+    'netTotal', 'grossTotal', 'note', 'status', 'invoiceNo'
+  ],
+  Asiakkaat: [
+    'name', 'hourlyRate', 'vatRate', 'address', 'businessId', 'email', 'notes'
+  ],
+  Tuotteet: [
+    'name', 'category', 'unit', 'price', 'vatRate', 'useClientRate'
+  ],
+  Ajopäiväkirja: [
+    'id', 'date', 'startTime', 'endTime', 'origin', 'destination',
+    'km', 'odoStart', 'odoEnd', 'type', 'client', 'note', 'source', 'billingStatus'
+  ]
+};
+
+// ===== HTTP-VASTAANOTTO (GET & POST) =====
+
+function doGet(e) {
+  return handleRequest_(e && e.parameter ? e.parameter : {});
+}
+
+function doPost(e) {
+  let payload = {};
+  if (e && e.postData && e.postData.contents) {
+    try {
+      payload = JSON.parse(e.postData.contents);
+    } catch (err) {
+      payload = e.parameter || {};
+    }
+  } else if (e && e.parameter) {
+    payload = e.parameter;
+  }
+  return handleRequest_(payload);
+}
+
+function handleRequest_(params) {
+  try {
+    const token = String(params.token || params.apiToken || '');
+    if (API_TOKEN && token !== API_TOKEN) {
+      return jsonResponse_({ ok: false, error: 'Virheellinen API-avain (token).' });
+    }
+
+    const action = String(params.action || 'ping');
+
+    if (action === 'ping') {
+      return jsonResponse_({
+        ok: true,
+        status: 'ok',
+        message: 'Yhteys Google Sheetsiin toimii!',
+        serverTime: new Date().toISOString()
+      });
+    }
+
+    if (action === 'calcRoute') {
+      return jsonResponse_(handleCalcRoute_(params));
+    }
+
+    if (action === 'tripStart') {
+      return jsonResponse_(handleTripStart_(params));
+    }
+
+    if (action === 'tripEnd') {
+      return jsonResponse_(handleTripEnd_(params));
+    }
+
+    if (action === 'logTrip') {
+      return jsonResponse_(handleLogTrip_(params));
+    }
+
+    if (action === 'sync') {
+      return jsonResponse_(handleSync_(params));
+    }
+
+    return jsonResponse_({ ok: false, error: 'Tuntematon toiminto: ' + action });
+  } catch (err) {
+    return jsonResponse_({ ok: false, error: String(err && err.message ? err.message : err) });
+  }
+}
+
+// ===== 1. KAKSISUUNTAINEN SYNKRONOINTI (PWA <-> SHEETS) =====
+
+function handleSync_(payload) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+
+    // Lue nykyinen tila Google Sheetsistä
+    const sheetEntries = readSheetObjects_(ss, 'Kirjaukset');
+    const sheetClients = readSheetObjects_(ss, 'Asiakkaat');
+    const sheetProducts = readSheetObjects_(ss, 'Tuotteet');
+    const sheetTrips = readSheetObjects_(ss, 'Ajopäiväkirja');
+
+    // Yhdistä: paikalliset päivitykset päivittävät vastaavan rivin,
+    // ja muilta laitteilta / MacroDroidista tulleet uudet rivit säilyvät mukana.
+    const mergedEntries = mergeByKey_(sheetEntries, payload.entries, 'id');
+    const mergedClients = mergeByKey_(sheetClients, payload.clients, 'name', true);
+    const mergedProducts = mergeByKey_(sheetProducts, payload.products, 'name', true);
+    const mergedTrips = mergeByKey_(sheetTrips, payload.trips, 'id');
+
+    // Poista mahdolliset eksplisiittisesti poistetut ID:t, jos sovellus lähettää ne
+    const deletedEntryIds = new Set(payload.deletedEntryIds || []);
+    const deletedTripIds = new Set(payload.deletedTripIds || []);
+    const finalEntries = mergedEntries.filter(r => !deletedEntryIds.has(String(r.id)));
+    const finalTrips = mergedTrips.filter(r => !deletedTripIds.has(String(r.id)));
+
+    // Tallenna vain, jos pyynnössä tuli dataa (GET-kutsu toimii pelkkänä hakuna)
+    if (Array.isArray(payload.entries)) writeSheetObjects_(ss, 'Kirjaukset', finalEntries);
+    if (Array.isArray(payload.clients)) writeSheetObjects_(ss, 'Asiakkaat', mergedClients);
+    if (Array.isArray(payload.products)) writeSheetObjects_(ss, 'Tuotteet', mergedProducts);
+    if (Array.isArray(payload.trips)) writeSheetObjects_(ss, 'Ajopäiväkirja', finalTrips);
+
+    return {
+      ok: true,
+      entries: finalEntries,
+      clients: mergedClients,
+      products: mergedProducts,
+      trips: finalTrips,
+      serverTime: new Date().toISOString()
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// ===== 2. GOOGLE MAPS -REITTILASKURI =====
+
+function handleCalcRoute_(params) {
+  const origin = String(params.origin || '').trim();
+  const destination = String(params.destination || '').trim();
+  const roundTrip = params.roundTrip === true || String(params.roundTrip) === 'true';
+
+  if (!origin || !destination) {
+    return { ok: false, error: 'Lähtö- ja kohdeosoite tarvitaan.' };
+  }
+
+  const route = fetchMapsRoute_(origin, destination);
+  const km = roundTrip ? round1_(route.km * 2) : route.km;
+  const durationMin = roundTrip ? route.durationMin * 2 : route.durationMin;
+
+  return {
+    ok: true,
+    km: km,
+    distanceKm: km,
+    durationMin: durationMin,
+    originAddress: route.originAddress,
+    destinationAddress: route.destinationAddress
+  };
+}
+
+// ===== 3. AUTOMAATTINEN AJOPÄIVÄKIRJA (MACRODROID BLUETOOTH) =====
+
+// Suositeltu yhden pyynnön malli (lähetetään, kun Peugeot BT katkeaa)
+function handleLogTrip_(params) {
+  const startLat = parseFloat(String(params.startLat || '').replace(',', '.'));
+  const startLng = parseFloat(String(params.startLng || '').replace(',', '.'));
+  const endLat = parseFloat(String(params.endLat || '').replace(',', '.'));
+  const endLng = parseFloat(String(params.endLng || '').replace(',', '.'));
+
+  if ([startLat, startLng, endLat, endLng].some(isNaN)) {
+    return { ok: false, error: 'Virheelliset GPS-koordinaatit.' };
+  }
+
+  const now = new Date();
+  const dateStr = normalizeDateInput_(params.date) || Utilities.formatDate(now, TIMEZONE, 'yyyy-MM-dd');
+  const endTimeStr = normalizeTimeInput_(params.endTime) || Utilities.formatDate(now, TIMEZONE, 'HH:mm');
+  const startTimeStr = normalizeTimeInput_(params.startTime) || endTimeStr;
+
+  return saveGpsTrip_({
+    startOrigin: startLat + ',' + startLng,
+    endDest: endLat + ',' + endLng,
+    date: dateStr,
+    startTime: startTimeStr,
+    endTime: endTimeStr,
+    odoStart: params.odoStart || '',
+    odoEnd: params.odoEnd || '',
+    note: params.note || 'Automaattinen Bluetooth-ajo (Peugeot e-Expert)'
+  });
+}
+
+// Vaihtoehtoinen 2-vaiheinen malli: alku
+function handleTripStart_(params) {
+  const lat = parseFloat(String(params.lat || '').replace(',', '.'));
+  const lng = parseFloat(String(params.lng || '').replace(',', '.'));
+  if (isNaN(lat) || isNaN(lng)) {
+    return { ok: false, error: 'Lähtökoordinaatit puuttuvat.' };
+  }
+
+  const now = new Date();
+  const state = {
+    lat: lat,
+    lng: lng,
+    date: Utilities.formatDate(now, TIMEZONE, 'yyyy-MM-dd'),
+    startTime: Utilities.formatDate(now, TIMEZONE, 'HH:mm'),
+    odoStart: params.odoStart || ''
+  };
+  PropertiesService.getScriptProperties().setProperty('ACTIVE_BT_TRIP', JSON.stringify(state));
+  return { ok: true, message: 'Ajon alku tallennettu.', start: state };
+}
+
+// Vaihtoehtoinen 2-vaiheinen malli: loppu
+function handleTripEnd_(params) {
+  const props = PropertiesService.getScriptProperties();
+  const raw = props.getProperty('ACTIVE_BT_TRIP');
+  if (!raw) {
+    return { ok: false, error: 'Aktiivista lähtöpistettä ei löytynyt.' };
+  }
+
+  const lat = parseFloat(String(params.lat || '').replace(',', '.'));
+  const lng = parseFloat(String(params.lng || '').replace(',', '.'));
+  if (isNaN(lat) || isNaN(lng)) {
+    return { ok: false, error: 'Loppukoordinaatit puuttuvat.' };
+  }
+
+  const start = JSON.parse(raw);
+  const now = new Date();
+  const res = saveGpsTrip_({
+    startOrigin: start.lat + ',' + start.lng,
+    endDest: lat + ',' + lng,
+    date: start.date,
+    startTime: start.startTime,
+    endTime: Utilities.formatDate(now, TIMEZONE, 'HH:mm'),
+    odoStart: start.odoStart || '',
+    odoEnd: params.odoEnd || '',
+    note: params.note || 'Automaattinen Bluetooth-ajo (Peugeot e-Expert)'
+  });
+
+  props.deleteProperty('ACTIVE_BT_TRIP');
+  return res;
+}
+
+function saveGpsTrip_(info) {
+  const route = fetchMapsRoute_(info.startOrigin, info.endDest);
+  if (route.km < MIN_TRIP_KM) {
+    return {
+      ok: true,
+      skipped: true,
+      km: route.km,
+      message: 'Ajo ohitettiin (alle ' + MIN_TRIP_KM + ' km).'
+    };
+  }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const clients = readSheetObjects_(ss, 'Asiakkaat');
+    const matchedClient = matchClientByAddress_(clients, route.destinationAddress);
+
+    const trip = {
+      id: 'bt-' + Date.now(),
+      date: info.date,
+      startTime: info.startTime,
+      endTime: info.endTime,
+      origin: route.originAddress,
+      destination: route.destinationAddress,
+      km: route.km,
+      odoStart: info.odoStart,
+      odoEnd: info.odoEnd,
+      type: 'Työajo',
+      client: matchedClient,
+      note: info.note,
+      source: 'Bluetooth/MacroDroid',
+      billingStatus: 'Laskuttamaton'
+    };
+
+    const sheet = getOrCreateSheet_(ss, 'Ajopäiväkirja');
+    const row = SCHEMAS.Ajopäiväkirja.map(k => formatCellForWrite_(k, trip[k]));
+    sheet.appendRow(row);
+
+    return {
+      ok: true,
+      message: 'Ajo tallennettu: ' + route.km + ' km (' + route.originAddress + ' -> ' + route.destinationAddress + ')',
+      trip: trip
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// ===== APUFUNKTIOT =====
+
+function fetchMapsRoute_(origin, destination) {
+  const res = Maps.newDirectionFinder()
+    .setOrigin(origin)
+    .setDestination(destination)
+    .setMode(Maps.DirectionFinder.Mode.DRIVING)
+    .setLanguage('fi')
+    .getDirections();
+
+  if (!res || !res.routes || !res.routes.length) {
+    throw new Error('Google Maps ei löytänyt reittiä annetuille osoitteille.');
+  }
+
+  const leg = res.routes[0].legs[0];
+  return {
+    km: round1_(leg.distance.value / 1000),
+    durationMin: Math.round(leg.duration.value / 60),
+    originAddress: cleanAddress_(leg.start_address),
+    destinationAddress: cleanAddress_(leg.end_address)
+  };
+}
+
+function cleanAddress_(addr) {
+  return String(addr || '').replace(/,\s*(Suomi|Finland)$/i, '').trim();
+}
+
+function matchClientByAddress_(clients, destAddress) {
+  const destNorm = String(destAddress || '').toLowerCase();
+  if (!destNorm) return '';
+  for (let i = 0; i < clients.length; i++) {
+    const cAddr = String(clients[i].address || '').trim().toLowerCase();
+    if (!cAddr) continue;
+    // Vertaa katuosoiteosaa (ennen pilkkua)
+    const streetPart = cAddr.split(',')[0].trim();
+    if (streetPart.length >= 4 && destNorm.indexOf(streetPart) !== -1) {
+      return clients[i].name;
+    }
+  }
+  return '';
+}
+
+function getOrCreateSheet_(ss, name) {
+  let sheet = ss.getSheetByName(name);
+  if (!sheet) {
+    sheet = ss.insertSheet(name);
+    sheet.appendRow(SCHEMAS[name]);
+  }
+  return sheet;
+}
+
+function readSheetObjects_(ss, sheetName) {
+  const sheet = getOrCreateSheet_(ss, sheetName);
+  const values = sheet.getDataRange().getValues();
+  if (values.length < 2) return [];
+
+  const headers = values[0].map(h => String(h).trim());
+  const out = [];
+
+  for (let r = 1; r < values.length; r++) {
+    const row = values[r];
+    if (row.every(c => c === '' || c === null)) continue;
+    const obj = {};
+    for (let c = 0; c < headers.length; c++) {
+      const key = headers[c];
+      if (!key) continue;
+      obj[key] = normalizeCellFromRead_(key, row[c]);
+    }
+    out.push(obj);
+  }
+  return out;
+}
+
+function writeSheetObjects_(ss, sheetName, list) {
+  const sheet = getOrCreateSheet_(ss, sheetName);
+  const cols = SCHEMAS[sheetName];
+
+  const rows = [cols];
+  list.forEach(item => {
+    const row = cols.map(k => formatCellForWrite_(k, item[k]));
+    rows.push(row);
+  });
+
+  // Tyhjennä vanhat datarivit säilyttäen sarakemuotoilut
+  const lastRow = Math.max(sheet.getLastRow(), rows.length);
+  sheet.getRange(1, 1, lastRow, cols.length).clearContent();
+  sheet.getRange(1, 1, rows.length, cols.length).setValues(rows);
+
+  // Kirjaukset-välilehden laskentakaavat (M = netTotal, N = grossTotal), jotta Laskutuskoonti pysyy aina ajan tasalla
+  if (sheetName === 'Kirjaukset' && rows.length > 1) {
+    const numDataRows = rows.length - 1;
+    const netFormulas = [];
+    const grossFormulas = [];
+    for (let i = 0; i < numDataRows; i++) {
+      const rNum = i + 2;
+      netFormulas.push(['=I' + rNum + '*K' + rNum]);
+      grossFormulas.push(['=M' + rNum + '*(1+L' + rNum + '/100)']);
+    }
+    sheet.getRange(2, 13, numDataRows, 1).setFormulas(netFormulas);
+    sheet.getRange(2, 14, numDataRows, 1).setFormulas(grossFormulas);
+  }
+}
+
+function mergeByKey_(sheetList, clientList, keyField, caseInsensitive) {
+  const map = new Map();
+  const norm = v => caseInsensitive ? String(v || '').trim().toLowerCase() : String(v || '').trim();
+
+  (sheetList || []).forEach(item => {
+    const k = norm(item[keyField]);
+    if (k) map.set(k, item);
+  });
+
+  if (Array.isArray(clientList)) {
+    clientList.forEach(item => {
+      const k = norm(item[keyField]);
+      if (k) {
+        const prev = map.get(k) || {};
+        map.set(k, Object.assign({}, prev, item));
+      }
+    });
+  }
+  return Array.from(map.values());
+}
+
+function normalizeCellFromRead_(key, val) {
+  if (val instanceof Date) {
+    if (key === 'date') return Utilities.formatDate(val, TIMEZONE, 'yyyy-MM-dd');
+    if (key === 'startTime' || key === 'endTime') return Utilities.formatDate(val, TIMEZONE, 'HH:mm');
+  }
+  if (key === 'useClientRate') {
+    return val === true || String(val).toUpperCase() === 'TRUE';
+  }
+  if (['breakMin', 'rawMin', 'qty', 'unitPrice', 'vatRate', 'netTotal', 'grossTotal', 'hourlyRate', 'price', 'km'].indexOf(key) !== -1) {
+    if (val === '' || val === null) return '';
+    const num = Number(val);
+    return isNaN(num) ? 0 : num;
+  }
+  return val === null || val === undefined ? '' : String(val);
+}
+
+function formatCellForWrite_(key, val) {
+  if (val === undefined || val === null) return '';
+  if (key === 'date' || key === 'startTime' || key === 'endTime') {
+    const s = String(val).trim();
+    return s ? "'" + s : ''; // Estää Sheetsin päivämäärä/kellonaika-automaattimuunnoksen
+  }
+  return val;
+}
+
+function normalizeDateInput_(s) {
+  if (!s) return '';
+  const m = String(s).trim().match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (!m) return '';
+  return m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2);
+}
+
+function normalizeTimeInput_(s) {
+  if (!s) return '';
+  const m = String(s).trim().match(/^(\d{1,2}):(\d{1,2})/);
+  if (!m) return '';
+  return ('0' + m[1]).slice(-2) + ':' + ('0' + m[2]).slice(-2);
+}
+
+function round1_(n) {
+  return Math.round(n * 10) / 10;
+}
+
+function jsonResponse_(obj) {
+  return ContentService
+    .createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
