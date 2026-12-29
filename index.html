@@ -1,470 +1,2222 @@
-/**
- * Työaika & Ajopäiväkirja Pro – Google Apps Script -rajapinta
- * Tukee:
- *  - action=ping       : Yhteystesti
- *  - action=sync       : Kaksisuuntainen synkronointi PWA <-> Google Sheets
- *  - action=calcRoute  : Google Maps -reitti- ja kilometrilaskuri
- *  - action=logTrip    : Automaattinen ajo MacroDroidista (lähtö + saapuminen kerralla)
- *  - action=tripStart  : Vaihtoehtoinen 2-vaiheinen alku (tallentaa lähtöpisteen)
- *  - action=tripEnd    : Vaihtoehtoinen 2-vaiheinen loppu (laskee matkan ja kirjaa ajon)
- */
-
-const API_TOKEN = 'vaihda-tama-omaan-salasanaasi'; // Jätä tyhjäksi '', jos et halua tunnistautumista
-const TIMEZONE = 'Europe/Helsinki';
-const MIN_TRIP_KM = 0.3; // Ohita alle 300 m siirrot / pihassa virtojen kytkemiset
-
-const SCHEMAS = {
-  Kirjaukset: [
-    'id', 'date', 'client', 'product', 'startTime', 'endTime',
-    'breakMin', 'rawMin', 'qty', 'unit', 'unitPrice', 'vatRate',
-    'netTotal', 'grossTotal', 'note', 'status', 'invoiceNo'
-  ],
-  Asiakkaat: [
-    'name', 'hourlyRate', 'vatRate', 'address', 'businessId', 'email', 'notes'
-  ],
-  Tuotteet: [
-    'name', 'category', 'unit', 'price', 'vatRate', 'useClientRate'
-  ],
-  Ajopäiväkirja: [
-    'id', 'date', 'startTime', 'endTime', 'origin', 'destination',
-    'km', 'odoStart', 'odoEnd', 'type', 'client', 'note', 'source', 'billingStatus'
-  ]
-};
-
-// ===== HTTP-VASTAANOTTO (GET & POST) =====
-
-function doGet(e) {
-  return handleRequest_(e && e.parameter ? e.parameter : {});
-}
-
-function doPost(e) {
-  let payload = {};
-  if (e && e.postData && e.postData.contents) {
-    try {
-      payload = JSON.parse(e.postData.contents);
-    } catch (err) {
-      payload = e.parameter || {};
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Työaika &amp; Ajopäiväkirja Pro</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f172a'/%3E%3Ccircle cx='32' cy='32' r='20' fill='none' stroke='%23f59e0b' stroke-width='5'/%3E%3Cpath d='M32 19v14l10 6' fill='none' stroke='%2310b981' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-2: #f8fafc;
+      --border: #cbd5e1;
+      --text: #0f172a;
+      --muted: #475569;
+      --primary: #0f172a;
+      --primary-text: #ffffff;
+      --accent: #d97706;
+      --accent-soft: #fef3c7;
+      --success: #059669;
+      --success-soft: #d1fae5;
+      --danger: #dc2626;
+      --danger-soft: #fee2e2;
+      --info: #2563eb;
+      --info-soft: #dbeafe;
+      --radius: 14px;
+      --shadow: 0 2px 10px rgba(15, 23, 42, 0.08);
+      --nav-h: 66px;
+      --header-h: 58px;
     }
-  } else if (e && e.parameter) {
-    payload = e.parameter;
-  }
-  return handleRequest_(payload);
-}
+    [data-theme="dark"] {
+      --bg: #0b1120;
+      --surface: #1e293b;
+      --surface-2: #0f172a;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --primary: #f59e0b;
+      --primary-text: #0f172a;
+      --accent: #f59e0b;
+      --accent-soft: rgba(245, 158, 11, 0.16);
+      --success: #10b981;
+      --success-soft: rgba(16, 185, 129, 0.16);
+      --danger: #ef4444;
+      --danger-soft: rgba(239, 68, 68, 0.18);
+      --info: #60a5fa;
+      --info-soft: rgba(96, 165, 250, 0.16);
+      --shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg); color: var(--text);
+      min-height: 100%;
+    }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    button { cursor: pointer; border: none; background: none; }
 
-function handleRequest_(params) {
-  try {
-    const token = String(params.token || params.apiToken || '');
-    if (API_TOKEN && token !== API_TOKEN) {
-      return jsonResponse_({ ok: false, error: 'Virheellinen API-avain (token).' });
+    /* Header */
+    .topbar {
+      position: sticky; top: 0; z-index: 40;
+      height: var(--header-h);
+      background: #0f172a; color: #f8fafc;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 14px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; }
+    .brand-badge {
+      width: 30px; height: 30px; border-radius: 9px;
+      background: linear-gradient(135deg, #f59e0b, #10b981);
+      display: grid; place-items: center; font-weight: 800; color: #0f172a; font-size: 15px;
+    }
+    .top-actions { display: flex; align-items: center; gap: 8px; }
+    .sync-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: rgba(255,255,255,0.1); color: #f8fafc;
+      padding: 6px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      min-height: 36px;
+    }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: #94a3b8; display: inline-block; }
+    .dot.ok { background: #10b981; }
+    .dot.warn { background: #f59e0b; }
+    .dot.err { background: #ef4444; }
+    .icon-btn {
+      width: 40px; height: 40px; border-radius: 10px;
+      display: grid; place-items: center;
+      background: rgba(255,255,255,0.1); color: #f8fafc; font-size: 18px;
+    }
+    .icon-btn:active { opacity: 0.75; }
+
+    /* Layout */
+    .app-shell {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 14px 12px calc(var(--nav-h) + 24px);
+    }
+    .view { display: none; }
+    .view.active { display: block; }
+
+    /* Bottom Nav (Mobile) & Tablet wide nav */
+    .bottom-nav {
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 45;
+      height: var(--nav-h);
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      display: grid; grid-template-columns: repeat(5, 1fr);
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    .nav-btn {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 3px; font-size: 11px; font-weight: 600; color: var(--muted);
+      padding: 6px 2px;
+    }
+    .nav-btn .ico { font-size: 20px; line-height: 1; }
+    .nav-btn.active { color: var(--accent); }
+
+    @media (min-width: 860px) {
+      .app-shell { padding: 20px 24px calc(var(--nav-h) + 28px); }
+      .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
     }
 
-    const action = String(params.action || 'ping');
+    /* Cards & Controls */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      margin-bottom: 14px;
+      box-shadow: var(--shadow);
+    }
+    .card-title {
+      font-size: 16px; font-weight: 700; margin: 0 0 12px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .muted { color: var(--muted); font-size: 13px; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .row-between { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .form-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
+    @media (min-width: 560px) {
+      .form-grid.cols-2 { grid-template-columns: 1fr 1fr; }
+      .form-grid.cols-3 { grid-template-columns: 1fr 1fr 1fr; }
+    }
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    .field label { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+    input[type="text"], input[type="number"], input[type="date"], input[type="time"], input[type="url"], input[type="email"], input[type="password"], select, textarea {
+      width: 100%; min-height: 44px; padding: 10px 12px;
+      border-radius: 10px; border: 1px solid var(--border);
+      background: var(--surface-2); color: var(--text);
+      font-size: 15px;
+    }
+    textarea { min-height: 70px; resize: vertical; }
+    input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); border-color: var(--accent); }
 
-    if (action === 'ping') {
-      return jsonResponse_({
-        ok: true,
-        status: 'ok',
-        message: 'Yhteys Google Sheetsiin toimii!',
-        serverTime: new Date().toISOString()
+    .btn {
+      min-height: 44px; padding: 10px 16px; border-radius: 10px;
+      font-weight: 700; font-size: 14px;
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      transition: transform 0.05s ease, opacity 0.15s ease;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn-primary { background: var(--primary); color: var(--primary-text); }
+    .btn-accent { background: var(--accent); color: #ffffff; }
+    .btn-success { background: var(--success); color: #ffffff; }
+    .btn-danger { background: var(--danger); color: #ffffff; }
+    .btn-outline { background: var(--surface-2); border: 1px solid var(--border); color: var(--text); }
+    .btn-sm { min-height: 36px; padding: 6px 11px; font-size: 13px; border-radius: 8px; }
+    .btn-block { width: 100%; }
+
+    /* Timer Hero */
+    .timer-hero {
+      background: linear-gradient(145deg, #0f172a 0%, #1e293b 100%);
+      color: #f8fafc;
+      border: 1px solid #334155;
+    }
+    .timer-hero .muted { color: #cbd5e1; }
+    .timer-hero input, .timer-hero select {
+      background: rgba(15,23,42,0.75); color: #f8fafc; border-color: #475569;
+    }
+    .timer-hero label { color: #cbd5e1; }
+    .clock-display {
+      font-size: 42px; font-weight: 800; letter-spacing: 0.04em;
+      font-variant-numeric: tabular-nums;
+      text-align: center; margin: 6px 0 10px;
+      color: #fbbf24;
+    }
+    .clock-display.running { color: #34d399; }
+    .clock-display.paused { color: #fbbf24; opacity: 0.85; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700;
+    }
+    .pill-success { background: var(--success-soft); color: var(--success); }
+    .pill-accent { background: var(--accent-soft); color: var(--accent); }
+    .pill-info { background: var(--info-soft); color: var(--info); }
+    .pill-danger { background: var(--danger-soft); color: var(--danger); }
+    .pill-muted { background: var(--surface-2); border: 1px solid var(--border); color: var(--muted); }
+
+    .switch-box {
+      margin-top: 12px; padding: 12px; border-radius: 12px;
+      background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.4);
+    }
+
+    /* ALV Preview Box */
+    .vat-preview {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+      padding: 10px; border-radius: 10px;
+      background: var(--surface-2); border: 1px dashed var(--border);
+      margin-top: 8px; text-align: center;
+    }
+    .vat-preview .v-lbl { font-size: 11px; color: var(--muted); font-weight: 600; }
+    .vat-preview .v-val { font-size: 15px; font-weight: 800; margin-top: 2px; }
+
+    /* Log Items */
+    .client-group {
+      border: 1px solid var(--border); border-radius: 12px;
+      overflow: hidden; margin-bottom: 12px;
+    }
+    .client-group-head {
+      background: var(--surface-2); padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
+      font-weight: 700;
+    }
+    .entry-row {
+      padding: 12px 14px; border-bottom: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap;
+    }
+    .entry-row:last-child { border-bottom: none; }
+    .entry-meta { font-size: 12px; color: var(--muted); margin-top: 3px; }
+    .entry-price { text-align: right; font-weight: 800; font-size: 15px; white-space: nowrap; }
+
+    /* Tables */
+    .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { font-size: 11px; text-transform: uppercase; color: var(--muted); background: var(--surface-2); }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 60;
+      background: rgba(15, 23, 42, 0.7);
+      display: none; align-items: flex-end; justify-content: center;
+      padding: 12px;
+    }
+    .modal-backdrop.open { display: flex; }
+    @media (min-width: 640px) { .modal-backdrop { align-items: center; } }
+    .modal {
+      width: 100%; max-width: 620px; max-height: 90vh; overflow-y: auto;
+      background: var(--surface); border-radius: 16px;
+      border: 1px solid var(--border); padding: 18px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.4);
+    }
+
+    /* Toast */
+    .toast-wrap {
+      position: fixed; bottom: calc(var(--nav-h) + 14px); left: 50%; transform: translateX(-50%);
+      z-index: 80; display: flex; flex-direction: column; gap: 8px; width: min(92vw, 420px);
+      pointer-events: none;
+    }
+    .toast {
+      background: #0f172a; color: #f8fafc; border: 1px solid #334155;
+      padding: 12px 16px; border-radius: 12px; font-size: 14px; font-weight: 600;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+      pointer-events: auto;
+    }
+    .toast.ok { border-left: 5px solid #10b981; }
+    .toast.err { border-left: 5px solid #ef4444; }
+    .toast.info { border-left: 5px solid #f59e0b; }
+
+    .summary-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 12px; }
+    @media (min-width: 640px) { .summary-grid { grid-template-columns: repeat(4, 1fr); } }
+    .stat-box {
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 12px; padding: 12px;
+    }
+    .stat-box .lbl { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; }
+    .stat-box .val { font-size: 20px; font-weight: 800; margin-top: 4px; }
+
+    .seg { display: inline-flex; background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 3px; }
+    .seg button { padding: 7px 12px; border-radius: 8px; font-size: 13px; font-weight: 700; color: var(--muted); }
+    .seg button.active { background: var(--accent); color: #fff; }
+
+    .input-with-btn { display: flex; gap: 6px; }
+    .input-with-btn input { flex: 1; }
+
+    /* Print A4 PDF View */
+    #printArea { display: none; }
+    @media print {
+      body { background: #fff !important; color: #000 !important; }
+      .topbar, .app-shell, .bottom-nav, .modal-backdrop, .toast-wrap { display: none !important; }
+      #printArea { display: block !important; padding: 10mm; font-size: 11pt; color: #000; }
+      #printArea h1 { font-size: 18pt; margin: 0 0 6px; }
+      #printArea h2 { font-size: 13pt; margin: 16px 0 6px; border-bottom: 1px solid #333; padding-bottom: 3px; }
+      #printArea table { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 9.5pt; }
+      #printArea th, #printArea td { border: 1px solid #cbd5e1; padding: 5px 6px; color: #000; background: #fff !important; }
+      #printArea th { background: #f1f5f9 !important; font-weight: 700; }
+      #printArea .p-head { display: flex; justify-content: space-between; margin-bottom: 14px; border-bottom: 2px solid #0f172a; padding-bottom: 10px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">TA</div>
+      <span>Työaika Pro</span>
+    </div>
+    <div class="top-actions">
+      <button class="sync-pill" id="btnTopSync" title="Synkronoi Google Sheetsin kanssa">
+        <span class="dot" id="syncDot"></span>
+        <span id="syncLabel">Paikallinen</span>
+      </button>
+      <button class="icon-btn" id="btnTheme" title="Vaihda tumma/vaalea teema">🌓</button>
+      <button class="icon-btn" id="btnOpenSettings" title="Asetukset">⚙️</button>
+    </div>
+  </header>
+
+  <main class="app-shell">
+    <!-- ==================== 1. TYÖAIKA ==================== -->
+    <section class="view active" id="view-tyoaika">
+      <div class="grid-2">
+        <div>
+          <!-- Live Timer Card -->
+          <div class="card timer-hero">
+            <div class="row-between">
+              <span style="font-weight:700;font-size:15px;">⏱️ Työajastin</span>
+              <span class="pill pill-accent" id="timerRateBadge">ALV 25,5 %</span>
+            </div>
+            <div class="clock-display" id="clockDisplay">00:00:00</div>
+            <div style="text-align:center;margin-bottom:12px;" class="muted" id="timerSubInfo">Valmis aloittamaan</div>
+
+            <div class="form-grid cols-2">
+              <div class="field">
+                <label>Asiakas (uusi lisätään automaattisesti)</label>
+                <input type="text" id="tClient" list="clientList" placeholder="Valitse tai kirjoita uusi asiakas" autocomplete="off" />
+              </div>
+              <div class="field">
+                <label>Työlaji / Tuote</label>
+                <input type="text" id="tProduct" list="productList" value="Normaali työ" autocomplete="off" />
+              </div>
+            </div>
+            <div class="field" style="margin-top:10px;">
+              <label>Työselite laskuriville</label>
+              <input type="text" id="tNote" placeholder="Esim. vianhaku, huolto, ohjelmointi..." />
+            </div>
+
+            <div class="row" style="margin-top:14px;" id="timerIdleBtns">
+              <button class="btn btn-success btn-block" id="btnStartTimer">▶ Aloita työ</button>
+            </div>
+            <div class="row" style="margin-top:14px;display:none;" id="timerRunBtns">
+              <button class="btn btn-accent" style="flex:1;" id="btnPauseTimer">⏸ Tauko</button>
+              <button class="btn btn-danger" style="flex:1;" id="btnStopTimer">⏹ Lopeta</button>
+            </div>
+
+            <!-- Switch Client on the Fly -->
+            <div class="switch-box" id="switchClientBox" style="display:none;">
+              <div style="font-weight:700;font-size:13px;margin-bottom:8px;color:#fde68a;">🔄 Vaihda asiakasta lennosta (ei uloskirjausta)</div>
+              <div class="row">
+                <input type="text" id="tNextClient" list="clientList" placeholder="Seuraava asiakas..." style="flex:1;min-width:160px;" autocomplete="off" />
+                <button class="btn btn-accent" id="btnSwitchClient">Vaihda nyt</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Quick Add: Raaka-aineet ja tarvikkeet (Veroton + ALV-erittely) -->
+          <div class="card">
+            <div class="card-title">
+              <span>📦 Raaka-aineet ja tarvikkeet</span>
+              <span class="pill pill-info">Veroton syöttö + ALV</span>
+            </div>
+            <div class="form-grid cols-2">
+              <div class="field">
+                <label>Asiakas</label>
+                <input type="text" id="mClient" list="clientList" placeholder="Sama kuin ajastimessa" autocomplete="off" />
+              </div>
+              <div class="field">
+                <label>Päivämäärä</label>
+                <input type="date" id="mDate" />
+              </div>
+            </div>
+            <div class="field" style="margin-top:10px;">
+              <label>Selite / Tarvikkeet</label>
+              <input type="text" id="mNote" placeholder="Esim. anturi, kaapeli, kiinnikkeet..." />
+            </div>
+            <div class="form-grid cols-3" style="margin-top:10px;">
+              <div class="field">
+                <label>Hinta alv 0 % (€)</label>
+                <input type="number" step="0.01" min="0" id="mNetPrice" placeholder="0.00" />
+              </div>
+              <div class="field">
+                <label>Määrä</label>
+                <input type="number" step="0.01" min="0.01" id="mQty" value="1" />
+              </div>
+              <div class="field">
+                <label>ALV-kanta (%)</label>
+                <select id="mVat">
+                  <option value="25.5" selected>25,5 %</option>
+                  <option value="14">14 %</option>
+                  <option value="10">10 %</option>
+                  <option value="0">0 %</option>
+                </select>
+              </div>
+            </div>
+            <div class="vat-preview" id="mVatPreview">
+              <div><div class="v-lbl">Veroton</div><div class="v-val" id="mPrevNet">0,00 €</div></div>
+              <div><div class="v-lbl">ALV (25,5 %)</div><div class="v-val" id="mPrevVat">0,00 €</div></div>
+              <div><div class="v-lbl">Yhteensä sis. ALV</div><div class="v-val" id="mPrevGross">0,00 €</div></div>
+            </div>
+            <button class="btn btn-primary btn-block" style="margin-top:12px;" id="btnAddMaterial">➕ Lisää tarvikerivi</button>
+          </div>
+        </div>
+
+        <div>
+          <!-- Daily Entries List -->
+          <div class="card">
+            <div class="card-title">
+              <span>📅 Päivän kirjaukset</span>
+              <button class="btn btn-accent btn-sm" id="btnOpenManual">＋ Käsin kirjaus / Lisät</button>
+            </div>
+            <div class="row-between" style="margin-bottom:12px;">
+              <div class="row" style="gap:6px;">
+                <button class="btn btn-outline btn-sm" id="btnPrevDay">◀</button>
+                <input type="date" id="logDate" style="width:auto;min-height:36px;padding:4px 10px;" />
+                <button class="btn btn-outline btn-sm" id="btnNextDay">▶</button>
+              </div>
+              <button class="btn btn-outline btn-sm" id="btnToday">Tänään</button>
+            </div>
+            <div id="dailySummaryBar" class="muted" style="margin-bottom:10px;font-weight:600;"></div>
+            <div id="dailyEntriesList"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 2. AJOPÄIVÄKIRJA ==================== -->
+    <section class="view" id="view-ajot">
+      <div class="grid-2">
+        <div>
+          <!-- Maps Route Calculator -->
+          <div class="card">
+            <div class="card-title">
+              <span>🗺️ Google Maps -reittilaskuri &amp; ajo</span>
+              <span class="pill pill-info">Automaattinen osoite</span>
+            </div>
+            <div class="form-grid cols-2">
+              <div class="field">
+                <label>Päivä</label>
+                <input type="date" id="trDate" />
+              </div>
+              <div class="field">
+                <label>Asiakas (täyttää kohdeosoitteen)</label>
+                <input type="text" id="trClient" list="clientList" placeholder="Valitse asiakas" autocomplete="off" />
+              </div>
+            </div>
+            <div class="form-grid cols-2" style="margin-top:10px;">
+              <div class="field">
+                <label>Lähtöaika</label>
+                <input type="time" id="trStartTime" />
+              </div>
+              <div class="field">
+                <label>Saapumisaika</label>
+                <input type="time" id="trEndTime" />
+              </div>
+            </div>
+            <div class="field" style="margin-top:10px;">
+              <label>Lähtöosoite</label>
+              <div class="input-with-btn">
+                <input type="text" id="trOrigin" placeholder="Kotiosoite tai GPS" />
+                <button class="btn btn-outline btn-sm" id="btnGpsOrigin" title="Hae nykyinen GPS-sijainti">📍</button>
+                <button class="btn btn-outline btn-sm" id="btnSwapAddr" title="Vaihda lähtö ja kohde">⇅</button>
+              </div>
+            </div>
+            <div class="field" style="margin-top:10px;">
+              <label>Saapumis- / Kohdeosoite</label>
+              <div class="input-with-btn">
+                <input type="text" id="trDest" placeholder="Asiakkaan osoite tai katuosoite" />
+                <button class="btn btn-outline btn-sm" id="btnGpsDest" title="Hae nykyinen GPS-sijainti">📍</button>
+              </div>
+            </div>
+            <div class="row" style="margin-top:10px;">
+              <label style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;cursor:pointer;">
+                <input type="checkbox" id="trRoundTrip" style="width:20px;height:20px;" /> Menopaluu (×2)
+              </label>
+              <button class="btn btn-accent btn-sm" id="btnCalcRoute" style="margin-left:auto;">🗺️ Laske matka Mapsista</button>
+            </div>
+            <div class="form-grid cols-3" style="margin-top:10px;">
+              <div class="field">
+                <label>Kilometrit (km)</label>
+                <input type="number" step="0.1" min="0" id="trKm" placeholder="0.0" />
+              </div>
+              <div class="field">
+                <label>Mittari alku</label>
+                <input type="number" id="trOdoStart" placeholder="valinnainen" />
+              </div>
+              <div class="field">
+                <label>Mittari loppu</label>
+                <input type="number" id="trOdoEnd" placeholder="valinnainen" />
+              </div>
+            </div>
+            <div class="form-grid cols-2" style="margin-top:10px;">
+              <div class="field">
+                <label>Ajotyyppi</label>
+                <select id="trType">
+                  <option value="Työajo">Työajo</option>
+                  <option value="Yksityisajo">Yksityisajo</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Selite</label>
+                <input type="text" id="trNote" placeholder="Esim. asiakaskäynti" />
+              </div>
+            </div>
+            <div class="row" style="margin-top:12px;">
+              <button class="btn btn-primary" style="flex:1;" id="btnSaveTrip">💾 Tallenna ajo</button>
+              <button class="btn btn-success" style="flex:1;" id="btnSaveTripAndBill">＋ Tallenna &amp; laskulle</button>
+            </div>
+          </div>
+
+          <!-- File Importer -->
+          <div class="card">
+            <div class="card-title">
+              <span>📥 Tiedostotuonti (MyPeugeot &amp; Google Timeline)</span>
+            </div>
+            <p class="muted" style="margin:0 0 10px;">Tuo ajot MyPeugeot-viennistä (`.csv`, `.json`, `.myc`) tai Google Maps Aikajanasta (`Timeline.json`). Voit esikatsella ja valita tuotavat ajot.</p>
+            <input type="file" id="tripFileInput" accept=".csv,.json,.myc,.txt" />
+          </div>
+        </div>
+
+        <div>
+          <!-- Trips List -->
+          <div class="card">
+            <div class="card-title">
+              <span>🚐 Ajopäiväkirja</span>
+              <button class="btn btn-outline btn-sm" id="btnExportTripsCsv">⬇ CSV (Vero)</button>
+            </div>
+            <div class="form-grid cols-3" style="margin-bottom:12px;">
+              <input type="month" id="tripFilterMonth" />
+              <select id="tripFilterType">
+                <option value="">Kaikki ajotyypit</option>
+                <option value="Työajo">Työajo</option>
+                <option value="Yksityisajo">Yksityisajo</option>
+              </select>
+              <select id="tripFilterBill">
+                <option value="">Kaikki tilat</option>
+                <option value="Laskuttamaton">Laskuttamaton</option>
+                <option value="Lisätty laskulle">Lisätty laskulle</option>
+                <option value="Ei laskuteta">Ei laskuteta</option>
+              </select>
+            </div>
+            <div id="tripStats" class="muted" style="margin-bottom:10px;font-weight:600;"></div>
+            <div id="tripsList"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 3. LASKUTUS (ZERVANT) ==================== -->
+    <section class="view" id="view-laskutus">
+      <div class="card">
+        <div class="card-title">
+          <span>🧾 Laskutus &amp; Zervant-koonti</span>
+          <div class="seg">
+            <button class="active" id="btnBillModeGrouped">Koontirivit</button>
+            <button id="btnBillModeDetailed">Yksittäiset</button>
+          </div>
+        </div>
+        <div class="form-grid cols-3">
+          <div class="field">
+            <label>Asiakas</label>
+            <select id="bClient"></select>
+          </div>
+          <div class="field">
+            <label>Alkupäivä</label>
+            <input type="date" id="bFrom" />
+          </div>
+          <div class="field">
+            <label>Loppupäivä</label>
+            <input type="date" id="bTo" />
+          </div>
+        </div>
+        <div class="row" style="margin-top:10px;">
+          <select id="bStatus" style="width:auto;min-height:38px;">
+            <option value="Laskuttamaton">Vain laskuttamattomat</option>
+            <option value="Laskutettu">Laskutetut</option>
+            <option value="Kaikki">Kaikki</option>
+          </select>
+          <button class="btn btn-primary btn-sm" id="btnPrintPdf">📄 Luo sähköinen PDF-erittely</button>
+          <button class="btn btn-success btn-sm" id="btnMarkBilled">✅ Merkitse laskutetuksi</button>
+          <button class="btn btn-outline btn-sm" id="btnCopyAllText">📋 Kopioi tekstinä</button>
+        </div>
+      </div>
+
+      <div class="summary-grid" id="billingSummaryCards"></div>
+
+      <!-- ALV Breakdown Table -->
+      <div class="card">
+        <div class="card-title"><span>📊 ALV-erittely kannoittain</span></div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>ALV-kanta</th>
+                <th class="num">Veroton (€)</th>
+                <th class="num">ALV (€)</th>
+                <th class="num">Yhteensä sis. ALV (€)</th>
+              </tr>
+            </thead>
+            <tbody id="vatBreakdownBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Zervant Rows Table -->
+      <div class="card">
+        <div class="card-title">
+          <span>📋 Zervant-laskurivit (napauta kopioidaksesi)</span>
+          <div class="row" style="gap:6px;">
+            <button class="btn btn-outline btn-sm" id="btnExportBillCsv">⬇ Rivit CSV</button>
+            <button class="btn btn-outline btn-sm" id="btnExportZervantClients">⬇ Asiakkaat CSV</button>
+            <button class="btn btn-outline btn-sm" id="btnExportZervantProducts">⬇ Tuotteet CSV</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Kuvaus</th>
+                <th class="num">Määrä</th>
+                <th>Yks.</th>
+                <th class="num">á-hinta (alv 0%)</th>
+                <th class="num">ALV %</th>
+                <th class="num">Yht. (alv 0%)</th>
+                <th>Kopioi</th>
+              </tr>
+            </thead>
+            <tbody id="zervantRowsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 4. TUOTTEET ==================== -->
+    <section class="view" id="view-tuotteet">
+      <div class="card">
+        <div class="card-title">
+          <span>🏷️ Tuote- ja lisärekisteri</span>
+          <button class="btn btn-accent btn-sm" id="btnNewProduct">＋ Lisää tuote</button>
+        </div>
+        <div class="form-grid cols-2" style="margin-bottom:12px;">
+          <input type="text" id="prodSearch" placeholder="Hae tuotetta..." />
+          <select id="prodCatFilter">
+            <option value="">Kaikki kategoriat</option>
+            <option value="Työ">Työ</option>
+            <option value="Matka">Matka</option>
+            <option value="Lisä">Lisä</option>
+            <option value="Tarvike">Tarvike</option>
+            <option value="Korvaus">Korvaus</option>
+          </select>
+        </div>
+        <div id="productsList"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 5. ASIAKKAAT ==================== -->
+    <section class="view" id="view-asiakkaat">
+      <div class="card">
+        <div class="card-title">
+          <span>👥 Asiakasrekisteri</span>
+          <button class="btn btn-accent btn-sm" id="btnNewClient">＋ Lisää asiakas</button>
+        </div>
+        <input type="text" id="clientSearch" placeholder="Hae asiakasta tai osoitetta..." style="margin-bottom:12px;" />
+        <div id="clientsList"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Bottom Navigation -->
+  <nav class="bottom-nav">
+    <button class="nav-btn active" data-view="tyoaika"><span class="ico">⏱️</span><span>Työaika</span></button>
+    <button class="nav-btn" data-view="ajot"><span class="ico">🚐</span><span>Ajot</span></button>
+    <button class="nav-btn" data-view="laskutus"><span class="ico">🧾</span><span>Laskutus</span></button>
+    <button class="nav-btn" data-view="tuotteet"><span class="ico">🏷️</span><span>Tuotteet</span></button>
+    <button class="nav-btn" data-view="asiakkaat"><span class="ico">👥</span><span>Asiakkaat</span></button>
+  </nav>
+
+  <!-- Datalists -->
+  <datalist id="clientList"></datalist>
+  <datalist id="productList"></datalist>
+
+  <!-- ==================== MODALS ==================== -->
+  <!-- Manual / Edit Entry Modal -->
+  <div class="modal-backdrop" id="entryModal">
+    <div class="modal">
+      <div class="card-title">
+        <span id="entryModalTitle">Käsin kirjaus / Lisät</span>
+        <button class="btn btn-outline btn-sm" onclick="closeModal('entryModal')">✕</button>
+      </div>
+      <input type="hidden" id="eId" />
+      <div class="form-grid cols-2">
+        <div class="field"><label>Päivämäärä</label><input type="date" id="eDate" /></div>
+        <div class="field"><label>Asiakas</label><input type="text" id="eClient" list="clientList" autocomplete="off" /></div>
+      </div>
+      <div class="form-grid cols-2" style="margin-top:10px;">
+        <div class="field"><label>Tuote / Työlaji</label><input type="text" id="eProduct" list="productList" autocomplete="off" /></div>
+        <div class="field"><label>Tila</label>
+          <select id="eStatus">
+            <option value="Laskuttamaton">Laskuttamaton</option>
+            <option value="Laskutettu">Laskutettu</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-grid cols-3" style="margin-top:10px;">
+        <div class="field"><label>Aloitusaika</label><input type="time" id="eStart" /></div>
+        <div class="field"><label>Lopetusaika</label><input type="time" id="eEnd" /></div>
+        <div class="field"><label>Tauko (min)</label><input type="number" min="0" id="eBreak" value="0" /></div>
+      </div>
+      <div class="form-grid cols-3" style="margin-top:10px;">
+        <div class="field"><label>Määrä</label><input type="number" step="0.01" id="eQty" /></div>
+        <div class="field"><label>Yksikkö</label><input type="text" id="eUnit" value="h" /></div>
+        <div class="field"><label>ALV %</label>
+          <select id="eVat">
+            <option value="25.5">25,5 %</option>
+            <option value="14">14 %</option>
+            <option value="10">10 %</option>
+            <option value="0">0 %</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-grid cols-2" style="margin-top:10px;">
+        <div class="field"><label>á-hinta alv 0 % (€)</label><input type="number" step="0.01" id="ePrice" /></div>
+        <div class="field"><label>Laskunumero (valinnainen)</label><input type="text" id="eInvoiceNo" /></div>
+      </div>
+      <div class="field" style="margin-top:10px;"><label>Työselite laskuriville</label><textarea id="eNote"></textarea></div>
+      <div class="vat-preview">
+        <div><div class="v-lbl">Veroton</div><div class="v-val" id="ePrevNet">0,00 €</div></div>
+        <div><div class="v-lbl">ALV</div><div class="v-val" id="ePrevVat">0,00 €</div></div>
+        <div><div class="v-lbl">Yhteensä sis. ALV</div><div class="v-val" id="ePrevGross">0,00 €</div></div>
+      </div>
+      <div class="row" style="margin-top:14px;">
+        <button class="btn btn-primary" style="flex:1;" id="btnSaveEntryModal">💾 Tallenna kirjaus</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Product Modal -->
+  <div class="modal-backdrop" id="productModal">
+    <div class="modal">
+      <div class="card-title">
+        <span id="prodModalTitle">Lisää tuote</span>
+        <button class="btn btn-outline btn-sm" onclick="closeModal('productModal')">✕</button>
+      </div>
+      <input type="hidden" id="pOrigName" />
+      <div class="form-grid cols-2">
+        <div class="field"><label>Tuotteen nimi</label><input type="text" id="pName" placeholder="Esim. Huoltotyö, Anturi..." /></div>
+        <div class="field"><label>Kategoria</label>
+          <select id="pCategory">
+            <option value="Työ">Työ</option>
+            <option value="Matka">Matka</option>
+            <option value="Lisä">Lisä</option>
+            <option value="Tarvike">Tarvike</option>
+            <option value="Korvaus">Korvaus</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-grid cols-3" style="margin-top:10px;">
+        <div class="field"><label>Yksikkö</label><input type="text" id="pUnit" value="kpl" placeholder="h, km, kpl, erä, vrk" /></div>
+        <div class="field"><label>Hinta alv 0 % (€)</label><input type="number" step="0.01" id="pPrice" value="0" /></div>
+        <div class="field"><label>ALV %</label>
+          <select id="pVat">
+            <option value="25.5">25,5 %</option>
+            <option value="14">14 %</option>
+            <option value="10">10 %</option>
+            <option value="0">0 %</option>
+          </select>
+        </div>
+      </div>
+      <label style="display:flex;align-items:center;gap:8px;margin-top:12px;font-weight:600;font-size:14px;">
+        <input type="checkbox" id="pUseClientRate" style="width:18px;height:18px;" /> Käytä asiakaskohtaista tuntihintaa, jos määritetty
+      </label>
+      <div class="vat-preview">
+        <div><div class="v-lbl">Veroton</div><div class="v-val" id="pPrevNet">0,00 €</div></div>
+        <div><div class="v-lbl">ALV</div><div class="v-val" id="pPrevVat">0,00 €</div></div>
+        <div><div class="v-lbl">Verollinen</div><div class="v-val" id="pPrevGross">0,00 €</div></div>
+      </div>
+      <button class="btn btn-primary btn-block" style="margin-top:14px;" id="btnSaveProduct">💾 Tallenna tuote</button>
+    </div>
+  </div>
+
+  <!-- Client Modal -->
+  <div class="modal-backdrop" id="clientModal">
+    <div class="modal">
+      <div class="card-title">
+        <span id="clientModalTitle">Lisää asiakas</span>
+        <button class="btn btn-outline btn-sm" onclick="closeModal('clientModal')">✕</button>
+      </div>
+      <input type="hidden" id="cOrigName" />
+      <div class="field"><label>Asiakkaan nimi</label><input type="text" id="cName" /></div>
+      <div class="form-grid cols-2" style="margin-top:10px;">
+        <div class="field"><label>Oma tuntihinta alv 0 % (€)</label><input type="number" step="0.01" id="cRate" placeholder="Tyhjä = tuotteen hinta" /></div>
+        <div class="field"><label>Oletus ALV %</label>
+          <select id="cVat">
+            <option value="25.5">25,5 %</option>
+            <option value="14">14 %</option>
+            <option value="10">10 %</option>
+            <option value="0">0 %</option>
+          </select>
+        </div>
+      </div>
+      <div class="field" style="margin-top:10px;"><label>Käynti- / Kohdeosoite (ajopäiväkirjaan)</label><input type="text" id="cAddress" placeholder="Katuosoite, Postinumero Kaupunki" /></div>
+      <div class="form-grid cols-2" style="margin-top:10px;">
+        <div class="field"><label>Y-tunnus</label><input type="text" id="cBid" placeholder="1234567-8" /></div>
+        <div class="field"><label>Sähköposti</label><input type="email" id="cEmail" /></div>
+      </div>
+      <div class="field" style="margin-top:10px;"><label>Muistiinpanot</label><textarea id="cNotes"></textarea></div>
+      <button class="btn btn-primary btn-block" style="margin-top:14px;" id="btnSaveClient">💾 Tallenna asiakas</button>
+    </div>
+  </div>
+
+  <!-- Import Preview Modal -->
+  <div class="modal-backdrop" id="importModal">
+    <div class="modal">
+      <div class="card-title">
+        <span>📥 Valitse tuotavat ajot</span>
+        <button class="btn btn-outline btn-sm" onclick="closeModal('importModal')">✕</button>
+      </div>
+      <div id="importPreviewList" style="max-height:55vh;overflow-y:auto;"></div>
+      <button class="btn btn-success btn-block" style="margin-top:12px;" id="btnConfirmImport">Tuo valitut ajot</button>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div class="modal-backdrop" id="settingsModal">
+    <div class="modal">
+      <div class="card-title">
+        <span>⚙️ Asetukset &amp; Google Sheets -synkronointi</span>
+        <button class="btn btn-outline btn-sm" onclick="closeModal('settingsModal')">✕</button>
+      </div>
+      <div class="field"><label>Google Apps Script Web App URL</label><input type="url" id="sScriptUrl" placeholder="https://script.google.com/macros/s/.../exec" /></div>
+      <div class="field" style="margin-top:10px;"><label>API-avain (API_TOKEN)</label><input type="password" id="sApiToken" placeholder="Sama salasana kuin Code.gs:ssä" /></div>
+      <div class="row" style="margin-top:10px;">
+        <button class="btn btn-outline btn-sm" id="btnTestConn">🔌 Testaa yhteys</button>
+        <button class="btn btn-success btn-sm" id="btnSyncNow">🔄 Synkronoi nyt</button>
+      </div>
+      <hr style="border:none;border-top:1px solid var(--border);margin:16px 0;" />
+      <div class="form-grid cols-2">
+        <div class="field">
+          <label>Työajan pyöristys</label>
+          <select id="sRounding">
+            <option value="1">Tarkka (1 min)</option>
+            <option value="15">Alkava 15 min</option>
+            <option value="30">Alkava 30 min</option>
+          </select>
+        </div>
+        <div class="field"><label>Oma lähtö-/kotiosoite</label><input type="text" id="sHomeAddr" placeholder="Katuosoite, Kauhajoki" /></div>
+      </div>
+      <div class="form-grid cols-2" style="margin-top:10px;">
+        <div class="field"><label>Yrityksen nimi (PDF-erittelyyn)</label><input type="text" id="sCompany" /></div>
+        <div class="field"><label>Y-tunnus</label><input type="text" id="sCompanyBid" /></div>
+      </div>
+      <button class="btn btn-primary btn-block" style="margin-top:14px;" id="btnSaveSettings">💾 Tallenna asetukset</button>
+      <hr style="border:none;border-top:1px solid var(--border);margin:16px 0;" />
+      <div class="row">
+        <button class="btn btn-outline btn-sm" id="btnBackupJson">⬇ Varmuuskopio (JSON)</button>
+        <label class="btn btn-outline btn-sm" style="cursor:pointer;">⬆ Palauta JSON<input type="file" id="restoreJsonInput" accept=".json" style="display:none;" /></label>
+        <button class="btn btn-danger btn-sm" id="btnClearDemo">🗑 Tyhjennä esimerkkidata</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Printable A4 PDF Attachment -->
+  <div id="printArea"></div>
+
+  <!-- Toasts -->
+  <div class="toast-wrap" id="toastWrap"></div>
+
+  <script>
+    const STORAGE_KEY = 'tyoaika_pro_v2';
+
+    const DEFAULT_PRODUCTS = [
+      { name: 'Normaali työ', category: 'Työ', unit: 'h', price: 68, vatRate: 25.5, useClientRate: true },
+      { name: 'Matka-aika', category: 'Matka', unit: 'h', price: 55, vatRate: 25.5, useClientRate: false },
+      { name: 'Ylityö 50 %', category: 'Lisä', unit: 'h', price: 102, vatRate: 25.5, useClientRate: false },
+      { name: 'Ylityö 100 %', category: 'Lisä', unit: 'h', price: 136, vatRate: 25.5, useClientRate: false },
+      { name: 'Ilta- / viikonloppulisä', category: 'Lisä', unit: 'h', price: 20, vatRate: 25.5, useClientRate: false },
+      { name: 'Päivystyslisä', category: 'Lisä', unit: 'vrk', price: 85, vatRate: 25.5, useClientRate: false },
+      { name: 'Kilometrikorvaus', category: 'Matka', unit: 'km', price: 0.59, vatRate: 25.5, useClientRate: false },
+      { name: 'Raaka-aineet ja tarvikkeet', category: 'Tarvike', unit: 'erä', price: 0, vatRate: 25.5, useClientRate: false },
+      { name: 'Kokopäiväraha', category: 'Korvaus', unit: 'vrk', price: 53, vatRate: 25.5, useClientRate: false },
+      { name: 'Osapäiväraha', category: 'Korvaus', unit: 'vrk', price: 24, vatRate: 25.5, useClientRate: false },
+      { name: 'Ateriakorvaus', category: 'Korvaus', unit: 'kpl', price: 13.25, vatRate: 25.5, useClientRate: false }
+    ];
+
+    function todayISO() {
+      const d = new Date();
+      return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    }
+    function nowHHMM() {
+      const d = new Date();
+      return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    }
+    function fmtEur(n) {
+      return (Number(n) || 0).toLocaleString('fi-FI', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+    }
+    function fmtNum(n, dec = 2) {
+      return (Number(n) || 0).toLocaleString('fi-FI', { minimumFractionDigits: 0, maximumFractionDigits: dec });
+    }
+    function esc(s) {
+      return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+    function round2(n) { return Math.round((Number(n) || 0) * 100) / 100; }
+
+    function defaultState() {
+      const t = todayISO();
+      return {
+        entries: [
+          {
+            id: 'demo-1', date: t, client: 'Esimerkki Oy', product: 'Normaali työ',
+            startTime: '08:00', endTime: '11:30', breakMin: 0, rawMin: 210, qty: 3.5,
+            unit: 'h', unitPrice: 68, vatRate: 25.5, netTotal: 238, grossTotal: 298.69,
+            note: 'PLC-ohjelmointi ja testaus', status: 'Laskuttamaton', invoiceNo: ''
+          }
+        ],
+        clients: [
+          { name: 'Esimerkki Oy', hourlyRate: 68, vatRate: 25.5, address: 'Teollisuustie 10, Kauhajoki', businessId: '1234567-8', email: 'laskutus@esimerkki.fi', notes: 'Oletusasiakas (voi poistaa)' }
+        ],
+        products: JSON.parse(JSON.stringify(DEFAULT_PRODUCTS)),
+        trips: [],
+        deletedEntryIds: [],
+        deletedTripIds: [],
+        activeTimer: null,
+        settings: {
+          scriptUrl: '', apiToken: '', roundingMin: 15,
+          homeAddress: 'Kauhajoki', companyName: '', companyBusinessId: '', darkMode: true
+        }
+      };
+    }
+
+    let state = loadState();
+    let billingMode = 'grouped';
+    let pendingImportTrips = [];
+    let timerInterval = null;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return defaultState();
+        const parsed = JSON.parse(raw);
+        const def = defaultState();
+        return Object.assign(def, parsed, {
+          settings: Object.assign(def.settings, parsed.settings || {}),
+          deletedEntryIds: parsed.deletedEntryIds || [],
+          deletedTripIds: parsed.deletedTripIds || []
+        });
+      } catch (e) {
+        return defaultState();
+      }
+    }
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      updateSyncBadge();
+    }
+
+    function toast(msg, type = 'ok') {
+      const wrap = document.getElementById('toastWrap');
+      const el = document.createElement('div');
+      el.className = 'toast ' + type;
+      el.textContent = msg;
+      wrap.appendChild(el);
+      setTimeout(() => { el.remove(); }, 3400);
+    }
+
+    function openModal(id) { document.getElementById(id).classList.add('open'); }
+    function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+    // ===== REGISTRY AUTO-ADD & PRICE RESOLUTION =====
+    function ensureClientExists(name) {
+      const clean = String(name || '').trim();
+      if (!clean) return null;
+      let c = state.clients.find(x => x.name.toLowerCase() === clean.toLowerCase());
+      if (!c) {
+        c = { name: clean, hourlyRate: '', vatRate: 25.5, address: '', businessId: '', email: '', notes: '' };
+        state.clients.push(c);
+        toast('Uusi asiakas lisätty rekisteriin: ' + clean, 'info');
+      }
+      return c;
+    }
+
+    function ensureProductExists(name) {
+      const clean = String(name || '').trim();
+      if (!clean) return null;
+      let p = state.products.find(x => x.name.toLowerCase() === clean.toLowerCase());
+      if (!p) {
+        p = { name: clean, category: 'Työ', unit: 'h', price: 68, vatRate: 25.5, useClientRate: true };
+        state.products.push(p);
+        toast('Uusi tuote lisätty rekisteriin: ' + clean, 'info');
+      }
+      return p;
+    }
+
+    function resolvePricing(clientName, productName) {
+      const c = state.clients.find(x => x.name.toLowerCase() === String(clientName || '').trim().toLowerCase());
+      const p = state.products.find(x => x.name.toLowerCase() === String(productName || '').trim().toLowerCase());
+      const unit = p ? p.unit : 'h';
+      let price = p ? Number(p.price || 0) : 68;
+      if (p && p.useClientRate && c && c.hourlyRate !== '' && c.hourlyRate != null && !isNaN(Number(c.hourlyRate))) {
+        price = Number(c.hourlyRate);
+      }
+      let vatRate = p && p.vatRate !== '' && p.vatRate != null ? Number(p.vatRate) : 25.5;
+      if (p && p.useClientRate && c && c.vatRate !== '' && c.vatRate != null && !isNaN(Number(c.vatRate))) {
+        vatRate = Number(c.vatRate);
+      }
+      return { unit, price, vatRate };
+    }
+
+    function roundMinutesToHours(rawMin) {
+      const step = Number(state.settings.roundingMin) || 15;
+      if (rawMin <= 0) return 0;
+      const roundedMin = step <= 1 ? Math.ceil(rawMin) : Math.ceil(rawMin / step) * step;
+      return round2(roundedMin / 60);
+    }
+
+    // ===== NAVIGATION & THEME =====
+    function applyTheme() {
+      document.documentElement.setAttribute('data-theme', state.settings.darkMode ? 'dark' : 'light');
+    }
+    document.querySelectorAll('.nav-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.view;
+        document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b === btn));
+        document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + target));
+        renderAll();
+      });
+    });
+    document.getElementById('btnTheme').addEventListener('click', () => {
+      state.settings.darkMode = !state.settings.darkMode;
+      applyTheme(); saveState();
+    });
+
+    // ===== TIMER =====
+    function updateTimerRateBadge() {
+      const r = resolvePricing(document.getElementById('tClient').value, document.getElementById('tProduct').value);
+      document.getElementById('timerRateBadge').textContent = `${fmtNum(r.price, 2)} €/${r.unit} · ALV ${fmtNum(r.vatRate, 1)} %`;
+    }
+    document.getElementById('tClient').addEventListener('input', () => {
+      updateTimerRateBadge();
+      if (!document.getElementById('mClient').value) document.getElementById('mClient').placeholder = document.getElementById('tClient').value || 'Sama kuin ajastimessa';
+    });
+    document.getElementById('tProduct').addEventListener('input', updateTimerRateBadge);
+
+    function startTimerFor(clientName, productName, note) {
+      const cleanClient = String(clientName || '').trim();
+      if (!cleanClient) { toast('Syötä tai valitse asiakas ensin.', 'err'); return false; }
+      const cleanProd = String(productName || 'Normaali työ').trim() || 'Normaali työ';
+      ensureClientExists(cleanClient);
+      ensureProductExists(cleanProd);
+      state.activeTimer = {
+        id: 't-' + Date.now(),
+        client: cleanClient,
+        product: cleanProd,
+        date: todayISO(),
+        startTime: nowHHMM(),
+        startEpochMs: Date.now(),
+        paused: false,
+        pauseStartMs: null,
+        accumulatedPauseMs: 0,
+        note: String(note || '').trim()
+      };
+      document.getElementById('tClient').value = cleanClient;
+      document.getElementById('tProduct').value = cleanProd;
+      document.getElementById('tNote').value = state.activeTimer.note;
+      document.getElementById('logDate').value = state.activeTimer.date;
+      saveState(); renderAll();
+      return true;
+    }
+
+    function finishActiveTimer() {
+      const at = state.activeTimer;
+      if (!at) return null;
+      const nowMs = Date.now();
+      let pauseMs = at.accumulatedPauseMs || 0;
+      if (at.paused && at.pauseStartMs) pauseMs += (nowMs - at.pauseStartMs);
+      const elapsedMs = Math.max(60000, (nowMs - at.startEpochMs) - pauseMs);
+      const rawMin = Math.max(1, Math.round(elapsedMs / 60000));
+      const breakMin = Math.round(pauseMs / 60000);
+      const qty = roundMinutesToHours(rawMin);
+      const pr = resolvePricing(at.client, at.product);
+      const netTotal = round2(qty * pr.price);
+      const grossTotal = round2(netTotal * (1 + pr.vatRate / 100));
+      const note = document.getElementById('tNote').value.trim() || at.note;
+
+      const entry = {
+        id: 'e-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
+        date: at.date,
+        client: at.client,
+        product: at.product,
+        startTime: at.startTime,
+        endTime: nowHHMM(),
+        breakMin, rawMin, qty,
+        unit: pr.unit,
+        unitPrice: pr.price,
+        vatRate: pr.vatRate,
+        netTotal, grossTotal,
+        note,
+        status: 'Laskuttamaton',
+        invoiceNo: ''
+      };
+      state.entries.unshift(entry);
+      state.activeTimer = null;
+      saveState();
+      return entry;
+    }
+
+    document.getElementById('btnStartTimer').addEventListener('click', () => {
+      if (startTimerFor(document.getElementById('tClient').value, document.getElementById('tProduct').value, document.getElementById('tNote').value)) {
+        toast('Työajastin käynnistetty!');
+      }
+    });
+
+    document.getElementById('btnPauseTimer').addEventListener('click', () => {
+      const at = state.activeTimer;
+      if (!at) return;
+      if (!at.paused) {
+        at.paused = true; at.pauseStartMs = Date.now();
+        toast('Ajastin tauolla', 'info');
+      } else {
+        at.accumulatedPauseMs = (at.accumulatedPauseMs || 0) + (Date.now() - at.pauseStartMs);
+        at.paused = false; at.pauseStartMs = null;
+        toast('Ajastin jatkuu');
+      }
+      saveState(); renderTimerUI();
+    });
+
+    document.getElementById('btnStopTimer').addEventListener('click', () => {
+      const entry = finishActiveTimer();
+      if (entry) {
+        document.getElementById('tNote').value = '';
+        toast(`Tallennettu: ${entry.client} (${fmtNum(entry.qty, 2)} ${entry.unit})`);
+        renderAll();
+      }
+    });
+
+    document.getElementById('btnSwitchClient').addEventListener('click', () => {
+      const nextClient = document.getElementById('tNextClient').value.trim();
+      if (!nextClient) { toast('Valitse tai kirjoita seuraava asiakas.', 'err'); return; }
+      const prod = document.getElementById('tProduct').value.trim() || 'Normaali työ';
+      const closed = finishActiveTimer();
+      document.getElementById('tNextClient').value = '';
+      document.getElementById('tNote').value = '';
+      startTimerFor(nextClient, prod, '');
+      if (closed) {
+        toast(`Vaihdettu lennosta: ${closed.client} (${fmtNum(closed.qty,2)} h) → ${nextClient}`);
+      }
+    });
+
+    function renderTimerUI() {
+      const at = state.activeTimer;
+      const disp = document.getElementById('clockDisplay');
+      const sub = document.getElementById('timerSubInfo');
+      if (!at) {
+        disp.textContent = '00:00:00';
+        disp.className = 'clock-display';
+        sub.textContent = `Pyöristys: ${state.settings.roundingMin == 1 ? 'tarkka (1 min)' : 'alkava ' + state.settings.roundingMin + ' min'}`;
+        document.getElementById('timerIdleBtns').style.display = 'flex';
+        document.getElementById('timerRunBtns').style.display = 'none';
+        document.getElementById('switchClientBox').style.display = 'none';
+      } else {
+        const nowMs = Date.now();
+        let pauseMs = at.accumulatedPauseMs || 0;
+        if (at.paused && at.pauseStartMs) pauseMs += (nowMs - at.pauseStartMs);
+        const sec = Math.max(0, Math.floor((nowMs - at.startEpochMs - pauseMs) / 1000));
+        const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+        disp.textContent = [h, m, s].map(x => String(x).padStart(2, '0')).join(':');
+        disp.className = 'clock-display ' + (at.paused ? 'paused' : 'running');
+        sub.textContent = `${at.client} · ${at.product} · Aloitettu ${at.startTime}` + (at.paused ? ' (TAUKO)' : '');
+        document.getElementById('timerIdleBtns').style.display = 'none';
+        document.getElementById('timerRunBtns').style.display = 'flex';
+        document.getElementById('switchClientBox').style.display = 'block';
+        document.getElementById('btnPauseTimer').textContent = at.paused ? '▶ Jatka' : '⏸ Tauko';
+      }
+      updateTimerRateBadge();
+    }
+
+    // ===== QUICK MATERIAL (VEROTON + ALV-ERITTELY) =====
+    function updateMaterialPreview() {
+      const p = Number(document.getElementById('mNetPrice').value) || 0;
+      const q = Number(document.getElementById('mQty').value) || 1;
+      const v = Number(document.getElementById('mVat').value) || 0;
+      const net = round2(p * q);
+      const vat = round2(net * v / 100);
+      const gross = round2(net + vat);
+      document.getElementById('mPrevNet').textContent = fmtEur(net);
+      document.querySelector('#mVatPreview .v-lbl:nth-child(1)');
+      document.getElementById('mVatPreview').children[1].querySelector('.v-lbl').textContent = `ALV (${fmtNum(v, 1)} %)`;
+      document.getElementById('mPrevVat').textContent = fmtEur(vat);
+      document.getElementById('mPrevGross').textContent = fmtEur(gross);
+    }
+    ['mNetPrice', 'mQty', 'mVat'].forEach(id => document.getElementById(id).addEventListener('input', updateMaterialPreview));
+
+    document.getElementById('btnAddMaterial').addEventListener('click', () => {
+      const client = document.getElementById('mClient').value.trim() || (state.activeTimer ? state.activeTimer.client : document.getElementById('tClient').value.trim());
+      if (!client) { toast('Valitse asiakas tarvikeriville.', 'err'); return; }
+      const price = Number(document.getElementById('mNetPrice').value);
+      if (isNaN(price) || price <= 0) { toast('Syötä veroton hinta (€).', 'err'); return; }
+      const qty = Number(document.getElementById('mQty').value) || 1;
+      const vatRate = Number(document.getElementById('mVat').value);
+      const date = document.getElementById('mDate').value || todayISO();
+      const note = document.getElementById('mNote').value.trim() || 'Tarvikkeet';
+
+      ensureClientExists(client);
+      ensureProductExists('Raaka-aineet ja tarvikkeet');
+      const netTotal = round2(price * qty);
+      const grossTotal = round2(netTotal * (1 + vatRate / 100));
+
+      state.entries.unshift({
+        id: 'm-' + Date.now(),
+        date, client, product: 'Raaka-aineet ja tarvikkeet',
+        startTime: '', endTime: '', breakMin: 0, rawMin: 0,
+        qty, unit: 'erä', unitPrice: price, vatRate,
+        netTotal, grossTotal, note, status: 'Laskuttamaton', invoiceNo: ''
+      });
+      document.getElementById('mNetPrice').value = '';
+      document.getElementById('mNote').value = '';
+      document.getElementById('mQty').value = '1';
+      updateMaterialPreview();
+      saveState(); renderAll();
+      toast(`Tarvikerivi lisätty (${fmtEur(netTotal)} + ALV ${fmtNum(vatRate, 1)} %)`);
+    });
+
+    // ===== MANUAL / EDIT ENTRY MODAL =====
+    function updateEntryModalPreview() {
+      const q = Number(document.getElementById('eQty').value) || 0;
+      const p = Number(document.getElementById('ePrice').value) || 0;
+      const v = Number(document.getElementById('eVat').value) || 0;
+      const net = round2(q * p);
+      const vat = round2(net * v / 100);
+      document.getElementById('ePrevNet').textContent = fmtEur(net);
+      document.getElementById('ePrevVat').textContent = fmtEur(vat);
+      document.getElementById('ePrevGross').textContent = fmtEur(net + vat);
+    }
+    function recalcEntryTimes() {
+      const s = document.getElementById('eStart').value;
+      const e = document.getElementById('eEnd').value;
+      const brk = Number(document.getElementById('eBreak').value) || 0;
+      if (s && e) {
+        const [sh, sm] = s.split(':').map(Number);
+        const [eh, em] = e.split(':').map(Number);
+        let diff = (eh * 60 + em) - (sh * 60 + sm) - brk;
+        if (diff < 0) diff += 24 * 60;
+        document.getElementById('eQty').value = roundMinutesToHours(diff);
+        updateEntryModalPreview();
+      }
+    }
+    ['eStart', 'eEnd', 'eBreak'].forEach(id => document.getElementById(id).addEventListener('change', recalcEntryTimes));
+    ['eQty', 'ePrice', 'eVat'].forEach(id => document.getElementById(id).addEventListener('input', updateEntryModalPreview));
+
+    function applyEntryProductDefaults() {
+      const pr = resolvePricing(document.getElementById('eClient').value, document.getElementById('eProduct').value);
+      document.getElementById('eUnit').value = pr.unit;
+      document.getElementById('ePrice').value = pr.price;
+      document.getElementById('eVat').value = String(pr.vatRate);
+      updateEntryModalPreview();
+    }
+    document.getElementById('eProduct').addEventListener('change', applyEntryProductDefaults);
+    document.getElementById('eClient').addEventListener('change', applyEntryProductDefaults);
+
+    function openEntryModal(entry = null) {
+      document.getElementById('entryModalTitle').textContent = entry ? 'Muokkaa kirjausta' : 'Käsin kirjaus / Lisät';
+      document.getElementById('eId').value = entry ? entry.id : '';
+      document.getElementById('eDate').value = entry ? entry.date : document.getElementById('logDate').value || todayISO();
+      document.getElementById('eClient').value = entry ? entry.client : (state.activeTimer ? state.activeTimer.client : '');
+      document.getElementById('eProduct').value = entry ? entry.product : 'Normaali työ';
+      document.getElementById('eStatus').value = entry ? entry.status : 'Laskuttamaton';
+      document.getElementById('eStart').value = entry ? entry.startTime : '';
+      document.getElementById('eEnd').value = entry ? entry.endTime : '';
+      document.getElementById('eBreak').value = entry ? (entry.breakMin || 0) : 0;
+      document.getElementById('eQty').value = entry ? entry.qty : 1;
+      document.getElementById('eUnit').value = entry ? entry.unit : 'h';
+      document.getElementById('ePrice').value = entry ? entry.unitPrice : 68;
+      document.getElementById('eVat').value = entry ? String(entry.vatRate) : '25.5';
+      document.getElementById('eInvoiceNo').value = entry ? (entry.invoiceNo || '') : '';
+      document.getElementById('eNote').value = entry ? (entry.note || '') : '';
+      if (!entry) applyEntryProductDefaults();
+      updateEntryModalPreview();
+      openModal('entryModal');
+    }
+    document.getElementById('btnOpenManual').addEventListener('click', () => openEntryModal(null));
+
+    document.getElementById('btnSaveEntryModal').addEventListener('click', () => {
+      const client = document.getElementById('eClient').value.trim();
+      const product = document.getElementById('eProduct').value.trim();
+      if (!client || !product) { toast('Asiakas ja tuote ovat pakollisia.', 'err'); return; }
+      ensureClientExists(client);
+      ensureProductExists(product);
+      const qty = Number(document.getElementById('eQty').value) || 0;
+      const unitPrice = Number(document.getElementById('ePrice').value) || 0;
+      const vatRate = Number(document.getElementById('eVat').value) || 0;
+      const netTotal = round2(qty * unitPrice);
+      const grossTotal = round2(netTotal * (1 + vatRate / 100));
+      const id = document.getElementById('eId').value || ('e-' + Date.now());
+      const obj = {
+        id,
+        date: document.getElementById('eDate').value || todayISO(),
+        client, product,
+        startTime: document.getElementById('eStart').value,
+        endTime: document.getElementById('eEnd').value,
+        breakMin: Number(document.getElementById('eBreak').value) || 0,
+        rawMin: Math.round(qty * 60),
+        qty, unit: document.getElementById('eUnit').value.trim() || 'kpl',
+        unitPrice, vatRate, netTotal, grossTotal,
+        note: document.getElementById('eNote').value.trim(),
+        status: document.getElementById('eStatus').value,
+        invoiceNo: document.getElementById('eInvoiceNo').value.trim()
+      };
+      const idx = state.entries.findIndex(x => x.id === id);
+      if (idx >= 0) state.entries[idx] = obj; else state.entries.unshift(obj);
+      closeModal('entryModal');
+      saveState(); renderAll();
+      toast('Kirjaus tallennettu.');
+    });
+
+    function deleteEntry(id) {
+      if (!confirm('Poistetaanko kirjaus?')) return;
+      state.entries = state.entries.filter(x => x.id !== id);
+      if (!state.deletedEntryIds.includes(id)) state.deletedEntryIds.push(id);
+      saveState(); renderAll();
+      toast('Kirjaus poistettu.', 'info');
+    }
+
+    // ===== DAILY LOG RENDER =====
+    function shiftLogDate(days) {
+      const inp = document.getElementById('logDate');
+      const d = new Date((inp.value || todayISO()) + 'T12:00:00');
+      d.setDate(d.getDate() + days);
+      inp.value = d.toISOString().slice(0, 10);
+      renderDailyEntries();
+    }
+    document.getElementById('btnPrevDay').addEventListener('click', () => shiftLogDate(-1));
+    document.getElementById('btnNextDay').addEventListener('click', () => shiftLogDate(1));
+    document.getElementById('btnToday').addEventListener('click', () => { document.getElementById('logDate').value = todayISO(); renderDailyEntries(); });
+    document.getElementById('logDate').addEventListener('change', renderDailyEntries);
+
+    function renderDailyEntries() {
+      const d = document.getElementById('logDate').value || todayISO();
+      const dayEntries = state.entries.filter(e => e.date === d);
+      const container = document.getElementById('dailyEntriesList');
+      const bar = document.getElementById('dailySummaryBar');
+      if (!dayEntries.length) {
+        bar.textContent = 'Ei kirjauksia tälle päivälle.';
+        container.innerHTML = '<div class="muted" style="padding:18px;text-align:center;">Käynnistä ajastin tai lisää kirjaus käsin.</div>';
+        return;
+      }
+      const totalNet = dayEntries.reduce((s, e) => s + Number(e.netTotal || 0), 0);
+      const totalGross = dayEntries.reduce((s, e) => s + Number(e.grossTotal || 0), 0);
+      const totalHrs = dayEntries.filter(e => e.unit === 'h').reduce((s, e) => s + Number(e.qty || 0), 0);
+      bar.textContent = `Tunnit: ${fmtNum(totalHrs, 2)} h · Veroton: ${fmtEur(totalNet)} · ALV: ${fmtEur(totalGross - totalNet)} · Yht: ${fmtEur(totalGross)}`;
+
+      const grouped = {};
+      dayEntries.forEach(e => { (grouped[e.client] = grouped[e.client] || []).push(e); });
+
+      container.innerHTML = Object.keys(grouped).map(client => {
+        const list = grouped[client];
+        const cNet = list.reduce((s, e) => s + Number(e.netTotal || 0), 0);
+        const rowsHtml = list.map(e => {
+          const vatEur = round2((e.grossTotal || 0) - (e.netTotal || 0));
+          const timeBadge = e.startTime ? `${esc(e.startTime)}–${esc(e.endTime || '')} · ` : '';
+          const statusClass = e.status === 'Laskutettu' ? 'pill-success' : 'pill-accent';
+          return `
+            <div class="entry-row">
+              <div style="flex:1;min-width:190px;">
+                <div><strong>${esc(e.product)}</strong> <span class="pill ${statusClass}">${esc(e.status)}</span></div>
+                <div class="entry-meta">${timeBadge}${fmtNum(e.qty, 2)} ${esc(e.unit)} × ${fmtEur(e.unitPrice)} (alv 0%) · ALV ${fmtNum(e.vatRate, 1)}% (${fmtEur(vatEur)})</div>
+                ${e.note ? `<div style="font-size:13px;margin-top:4px;">${esc(e.note)}</div>` : ''}
+              </div>
+              <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;">
+                <div class="entry-price">${fmtEur(e.netTotal)}<div class="entry-meta">sis. ALV ${fmtEur(e.grossTotal)}</div></div>
+                <div class="row" style="gap:4px;">
+                  <button class="btn btn-outline btn-sm" onclick="editEntryById('${esc(e.id)}')">✏️</button>
+                  <button class="btn btn-outline btn-sm" onclick="deleteEntry('${esc(e.id)}')">🗑</button>
+                </div>
+              </div>
+            </div>`;
+        }).join('');
+        return `<div class="client-group"><div class="client-group-head"><span>🏢 ${esc(client)}</span><span>${fmtEur(cNet)} (alv 0%)</span></div>${rowsHtml}</div>`;
+      }).join('');
+    }
+    window.editEntryById = function(id) {
+      const e = state.entries.find(x => x.id === id);
+      if (e) openEntryModal(e);
+    };
+    window.deleteEntry = deleteEntry;
+
+    // ===== AJOPÄIVÄKIRJA & MAPS =====
+    document.getElementById('trClient').addEventListener('change', () => {
+      const name = document.getElementById('trClient').value.trim().toLowerCase();
+      const c = state.clients.find(x => x.name.toLowerCase() === name);
+      if (c && c.address) document.getElementById('trDest').value = c.address;
+    });
+    document.getElementById('btnSwapAddr').addEventListener('click', () => {
+      const o = document.getElementById('trOrigin');
+      const d = document.getElementById('trDest');
+      const tmp = o.value; o.value = d.value; d.value = tmp;
+    });
+    function fillGps(targetId) {
+      if (!navigator.geolocation) { toast('Selain ei tue GPS-paikannusta.', 'err'); return; }
+      toast('Haetaan GPS-sijaintia...', 'info');
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          document.getElementById(targetId).value = `${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)}`;
+          toast('GPS-sijainti haettu.');
+        },
+        err => toast('GPS epäonnistui: ' + err.message, 'err'),
+        { enableHighAccuracy: true, timeout: 12000 }
+      );
+    }
+    document.getElementById('btnGpsOrigin').addEventListener('click', () => fillGps('trOrigin'));
+    document.getElementById('btnGpsDest').addEventListener('click', () => fillGps('trDest'));
+
+    document.getElementById('btnCalcRoute').addEventListener('click', async () => {
+      const origin = document.getElementById('trOrigin').value.trim();
+      const destination = document.getElementById('trDest').value.trim();
+      const roundTrip = document.getElementById('trRoundTrip').checked;
+      if (!origin || !destination) { toast('Syötä lähtö- ja kohdeosoite.', 'err'); return; }
+      if (!state.settings.scriptUrl) {
+        const url = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}&travelmode=driving`;
+        toast('Apps Script URL puuttuu Asetuksista — avataan Google Maps uuteen välilehteen.', 'info');
+        window.open(url, '_blank');
+        return;
+      }
+      toast('Lasketaan reittiä Google Mapsista...', 'info');
+      try {
+        const res = await callAppsScript({ action: 'calcRoute', origin, destination, roundTrip });
+        if (!res.ok) throw new Error(res.error || 'Reittilaskenta epäonnistui');
+        document.getElementById('trKm').value = res.km;
+        if (res.originAddress) document.getElementById('trOrigin').value = res.originAddress;
+        if (res.destinationAddress) document.getElementById('trDest').value = res.destinationAddress;
+        toast(`Reitti laskettu: ${res.km} km (~${res.durationMin} min)`);
+      } catch (e) {
+        toast('Maps-virhe: ' + e.message, 'err');
+      }
+    });
+
+    function saveTripFromForm(alsoBill) {
+      const origin = document.getElementById('trOrigin').value.trim();
+      const destination = document.getElementById('trDest').value.trim();
+      const km = Number(document.getElementById('trKm').value) || 0;
+      if (!origin || !destination || km <= 0) { toast('Täytä osoitteet ja kilometrit.', 'err'); return; }
+      const client = document.getElementById('trClient').value.trim();
+      if (client) ensureClientExists(client);
+      const trip = {
+        id: 'tr-' + Date.now(),
+        date: document.getElementById('trDate').value || todayISO(),
+        startTime: document.getElementById('trStartTime').value || nowHHMM(),
+        endTime: document.getElementById('trEndTime').value || nowHHMM(),
+        origin, destination, km,
+        odoStart: document.getElementById('trOdoStart').value,
+        odoEnd: document.getElementById('trOdoEnd').value,
+        type: document.getElementById('trType').value,
+        client,
+        note: document.getElementById('trNote').value.trim() + (document.getElementById('trRoundTrip').checked ? ' (Menopaluu)' : ''),
+        source: state.settings.scriptUrl ? 'Maps-laskuri' : 'Käsin',
+        billingStatus: document.getElementById('trType').value === 'Yksityisajo' ? 'Ei laskuteta' : 'Laskuttamaton'
+      };
+      state.trips.unshift(trip);
+      if (alsoBill) {
+        if (!client) { toast('Ajo tallennettu, mutta valitse asiakas lisätäksesi laskulle.', 'info'); }
+        else billTripById(trip.id, 1, true);
+      } else {
+        toast(`Ajo tallennettu (${km} km)`);
+      }
+      document.getElementById('trKm').value = '';
+      document.getElementById('trNote').value = '';
+      document.getElementById('trRoundTrip').checked = false;
+      saveState(); renderAll();
+    }
+    document.getElementById('btnSaveTrip').addEventListener('click', () => saveTripFromForm(false));
+    document.getElementById('btnSaveTripAndBill').addEventListener('click', () => saveTripFromForm(true));
+
+    function billTripById(tripId, mult = 1, silent = false) {
+      const tr = state.trips.find(x => x.id === tripId);
+      if (!tr) return;
+      let client = tr.client;
+      if (!client) {
+        client = prompt('Mille asiakkaalle kilometrit laskutetaan?', state.clients[0] ? state.clients[0].name : '');
+        if (!client || !client.trim()) return;
+        tr.client = client.trim();
+        ensureClientExists(tr.client);
+      }
+      const kmTotal = round2((Number(tr.km) || 0) * mult);
+      const pr = resolvePricing(tr.client, 'Kilometrikorvaus');
+      const netTotal = round2(kmTotal * pr.price);
+      const grossTotal = round2(netTotal * (1 + pr.vatRate / 100));
+      state.entries.unshift({
+        id: 'km-' + Date.now(),
+        date: tr.date,
+        client: tr.client,
+        product: 'Kilometrikorvaus',
+        startTime: tr.startTime || '',
+        endTime: tr.endTime || '',
+        breakMin: 0, rawMin: 0,
+        qty: kmTotal, unit: pr.unit || 'km',
+        unitPrice: pr.price, vatRate: pr.vatRate,
+        netTotal, grossTotal,
+        note: `${tr.origin} → ${tr.destination}${mult === 2 ? ' (Menopaluu)' : ''}`,
+        status: 'Laskuttamaton', invoiceNo: ''
+      });
+      tr.billingStatus = 'Lisätty laskulle';
+      saveState(); renderAll();
+      if (!silent) toast(`Lisätty laskulle: ${kmTotal} km → ${tr.client}`);
+    }
+    window.billTripById = billTripById;
+
+    window.deleteTrip = function(id) {
+      if (!confirm('Poistetaanko ajo?')) return;
+      state.trips = state.trips.filter(x => x.id !== id);
+      if (!state.deletedTripIds.includes(id)) state.deletedTripIds.push(id);
+      saveState(); renderAll();
+      toast('Ajo poistettu.', 'info');
+    };
+
+    window.updateTripClient = function(id, val) {
+      const tr = state.trips.find(x => x.id === id);
+      if (tr) { tr.client = val.trim(); if (tr.client) ensureClientExists(tr.client); saveState(); }
+    };
+
+    function renderTrips() {
+      const m = document.getElementById('tripFilterMonth').value;
+      const t = document.getElementById('tripFilterType').value;
+      const b = document.getElementById('tripFilterBill').value;
+      const list = state.trips.filter(tr => {
+        if (m && !String(tr.date || '').startsWith(m)) return false;
+        if (t && tr.type !== t) return false;
+        if (b && tr.billingStatus !== b) return false;
+        return true;
+      });
+      const workKm = list.filter(x => x.type === 'Työajo').reduce((s, x) => s + Number(x.km || 0), 0);
+      const privKm = list.filter(x => x.type === 'Yksityisajo').reduce((s, x) => s + Number(x.km || 0), 0);
+      document.getElementById('tripStats').textContent = `Ajoja: ${list.length} · Työajot: ${fmtNum(workKm, 1)} km · Yksityisajot: ${fmtNum(privKm, 1)} km`;
+
+      const cont = document.getElementById('tripsList');
+      if (!list.length) {
+        cont.innerHTML = '<div class="muted" style="padding:18px;text-align:center;">Ei ajoja valitulla suodatuksella.</div>';
+        return;
+      }
+      cont.innerHTML = list.map(tr => `
+        <div class="card" style="padding:12px;margin-bottom:10px;background:var(--surface-2);">
+          <div class="row-between">
+            <div><strong>${esc(tr.date)}</strong> ${esc(tr.startTime || '')}${tr.endTime ? '–' + esc(tr.endTime) : ''}</div>
+            <div class="row" style="gap:6px;">
+              <span class="pill pill-info">${esc(tr.source || 'Käsin')}</span>
+              <span class="pill ${tr.billingStatus === 'Lisätty laskulle' ? 'pill-success' : 'pill-accent'}">${esc(tr.billingStatus)}</span>
+            </div>
+          </div>
+          <div style="margin:6px 0;font-weight:700;">${esc(tr.origin)} → ${esc(tr.destination)}</div>
+          <div class="muted">${fmtNum(tr.km, 1)} km · ${esc(tr.type)}${tr.odoStart ? ` · Mittari ${tr.odoStart}–${tr.odoEnd || ''}` : ''}${tr.note ? ' · ' + esc(tr.note) : ''}</div>
+          <div class="row" style="margin-top:8px;">
+            <input type="text" list="clientList" value="${esc(tr.client || '')}" placeholder="Valitse asiakas..." style="flex:1;min-width:140px;min-height:36px;padding:6px 10px;" onchange="updateTripClient('${esc(tr.id)}', this.value)" />
+            ${tr.billingStatus !== 'Lisätty laskulle' ? `<button class="btn btn-success btn-sm" onclick="billTripById('${esc(tr.id)}', 1)">＋ Laskulle</button><button class="btn btn-outline btn-sm" onclick="billTripById('${esc(tr.id)}', 2)">×2</button>` : ''}
+            <button class="btn btn-outline btn-sm" onclick="deleteTrip('${esc(tr.id)}')">🗑</button>
+          </div>
+        </div>`).join('');
+    }
+    ['tripFilterMonth', 'tripFilterType', 'tripFilterBill'].forEach(id => document.getElementById(id).addEventListener('change', renderTrips));
+
+    // ===== FILE IMPORTER (MyPeugeot & Google Timeline) =====
+    document.getElementById('tripFileInput').addEventListener('change', async (ev) => {
+      const file = ev.target.files[0];
+      if (!file) return;
+      const text = await file.text();
+      let parsed = [];
+      try {
+        if (file.name.toLowerCase().endsWith('.json') || file.name.toLowerCase().endsWith('.myc') || text.trim().startsWith('{') || text.trim().startsWith('[')) {
+          const data = JSON.parse(text);
+          parsed = parseJsonTrips(data);
+        } else {
+          parsed = parseCsvTrips(text);
+        }
+      } catch (e) {
+        toast('Tiedoston luku epäonnistui: ' + e.message, 'err');
+        ev.target.value = '';
+        return;
+      }
+      if (!parsed.length) { toast('Tiedostosta ei löytynyt ajomatkoja.', 'err'); ev.target.value = ''; return; }
+      pendingImportTrips = parsed;
+      document.getElementById('importPreviewList').innerHTML = parsed.map((tr, i) => `
+        <label style="display:flex;gap:10px;align-items:flex-start;padding:8px;border-bottom:1px solid var(--border);cursor:pointer;">
+          <input type="checkbox" class="imp-chk" data-idx="${i}" checked style="width:18px;height:18px;margin-top:3px;" />
+          <div>
+            <strong>${esc(tr.date)} ${esc(tr.startTime)}–${esc(tr.endTime)} (${fmtNum(tr.km, 1)} km)</strong>
+            <div class="muted">${esc(tr.origin)} → ${esc(tr.destination)} · ${esc(tr.source)}</div>
+          </div>
+        </label>`).join('');
+      openModal('importModal');
+      ev.target.value = '';
+    });
+
+    function parseJsonTrips(data) {
+      const out = [];
+      // Google Timeline semanticSegments (new Android export)
+      if (Array.isArray(data.semanticSegments)) {
+        data.semanticSegments.forEach(seg => {
+          if (!seg.activity) return;
+          const actType = (seg.activity.topCandidate && seg.activity.topCandidate.type || '').toUpperCase();
+          if (actType && !actType.includes('VEHICLE') && !actType.includes('DRIV')) return;
+          const km = round2((Number(seg.activity.distanceMeters) || 0) / 1000);
+          if (km < 0.3) return;
+          const st = seg.startTime ? new Date(seg.startTime) : null;
+          const et = seg.endTime ? new Date(seg.endTime) : null;
+          out.push({
+            id: 'gt-' + Date.now() + '-' + out.length,
+            date: st ? st.toISOString().slice(0, 10) : todayISO(),
+            startTime: st ? st.toTimeString().slice(0, 5) : '',
+            endTime: et ? et.toTimeString().slice(0, 5) : '',
+            origin: (seg.activity.start && seg.activity.start.latLng) || 'Google Timeline alku',
+            destination: (seg.activity.end && seg.activity.end.latLng) || 'Google Timeline kohde',
+            km, odoStart: '', odoEnd: '', type: 'Työajo', client: '', note: 'Google Timeline', source: 'Google Timeline', billingStatus: 'Laskuttamaton'
+          });
+        });
+      }
+      // Google Timeline legacy timelineObjects
+      if (Array.isArray(data.timelineObjects)) {
+        data.timelineObjects.forEach(obj => {
+          const seg = obj.activitySegment;
+          if (!seg) return;
+          const km = round2((Number(seg.distance) || 0) / 1000);
+          if (km < 0.3) return;
+          const st = seg.duration && seg.duration.startTimestamp ? new Date(seg.duration.startTimestamp) : null;
+          const et = seg.duration && seg.duration.endTimestamp ? new Date(seg.duration.endTimestamp) : null;
+          out.push({
+            id: 'gt-' + Date.now() + '-' + out.length,
+            date: st ? st.toISOString().slice(0, 10) : todayISO(),
+            startTime: st ? st.toTimeString().slice(0, 5) : '',
+            endTime: et ? et.toTimeString().slice(0, 5) : '',
+            origin: seg.startLocation ? `${(seg.startLocation.latitudeE7/1e7).toFixed(4)}, ${(seg.startLocation.longitudeE7/1e7).toFixed(4)}` : 'Alku',
+            destination: seg.endLocation ? `${(seg.endLocation.latitudeE7/1e7).toFixed(4)}, ${(seg.endLocation.longitudeE7/1e7).toFixed(4)}` : 'Kohde',
+            km, odoStart: '', odoEnd: '', type: 'Työajo', client: '', note: 'Google Timeline', source: 'Google Timeline', billingStatus: 'Laskuttamaton'
+          });
+        });
+      }
+      // MyPeugeot JSON / .myc array
+      const arr = Array.isArray(data) ? data : (Array.isArray(data.trips) ? data.trips : []);
+      arr.forEach(item => {
+        const km = round2(Number(item.distance || item.km || item.distanceKm || 0));
+        if (km < 0.2) return;
+        const dRaw = item.date || item.startDate || item.start_time || todayISO();
+        const dt = new Date(dRaw);
+        out.push({
+          id: 'mp-' + Date.now() + '-' + out.length,
+          date: !isNaN(dt) ? dt.toISOString().slice(0, 10) : String(dRaw).slice(0, 10),
+          startTime: !isNaN(dt) ? dt.toTimeString().slice(0, 5) : '',
+          endTime: item.endTime || '',
+          origin: item.origin || item.startAddress || item.start_address || 'MyPeugeot lähtö',
+          destination: item.destination || item.endAddress || item.end_address || 'MyPeugeot kohde',
+          km, odoStart: item.odoStart || '', odoEnd: item.odoEnd || item.mileage || '',
+          type: 'Työajo', client: '', note: 'MyPeugeot', source: 'MyPeugeot', billingStatus: 'Laskuttamaton'
+        });
+      });
+      return out;
+    }
+
+    function parseCsvTrips(text) {
+      const lines = text.split(/\r?\n/).filter(l => l.trim());
+      if (lines.length < 2) return [];
+      const sep = lines[0].includes(';') ? ';' : ',';
+      const headers = lines[0].split(sep).map(h => h.replace(/^"|"$/g, '').trim().toLowerCase());
+      const findCol = keys => headers.findIndex(h => keys.some(k => h.includes(k)));
+      const iDate = findCol(['date', 'päivä', 'start', 'alku']);
+      const iOrig = findCol(['origin', 'lähtö', 'from', 'departure']);
+      const iDest = findCol(['dest', 'kohde', 'to', 'arrival', 'saapum']);
+      const iKm = findCol(['km', 'dist', 'matka']);
+      const iOdo = findCol(['odo', 'mittari', 'mileage']);
+      const out = [];
+      for (let i = 1; i < lines.length; i++) {
+        const cols = lines[i].split(sep).map(c => c.replace(/^"|"$/g, '').trim());
+        const km = parseFloat(String(cols[iKm] || '0').replace(',', '.'));
+        if (isNaN(km) || km < 0.2) continue;
+        const rawDate = cols[iDate] || todayISO();
+        let dateStr = todayISO();
+        const isoMatch = rawDate.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
+        const fiMatch = rawDate.match(/(\d{1,2})\.(\d{1,2})\.(\d{4})/);
+        if (isoMatch) dateStr = `${isoMatch[1]}-${isoMatch[2].padStart(2,'0')}-${isoMatch[3].padStart(2,'0')}`;
+        else if (fiMatch) dateStr = `${fiMatch[3]}-${fiMatch[2].padStart(2,'0')}-${fiMatch[1].padStart(2,'0')}`;
+        out.push({
+          id: 'mp-' + Date.now() + '-' + i,
+          date: dateStr, startTime: '', endTime: '',
+          origin: cols[iOrig] || 'MyPeugeot lähtö',
+          destination: cols[iDest] || 'MyPeugeot kohde',
+          km: round2(km), odoStart: '', odoEnd: cols[iOdo] || '',
+          type: 'Työajo', client: '', note: 'MyPeugeot CSV', source: 'MyPeugeot', billingStatus: 'Laskuttamaton'
+        });
+      }
+      return out;
+    }
+
+    document.getElementById('btnConfirmImport').addEventListener('click', () => {
+      const checks = document.querySelectorAll('.imp-chk:checked');
+      let added = 0;
+      checks.forEach(c => {
+        const tr = pendingImportTrips[Number(c.dataset.idx)];
+        const dup = state.trips.some(x => x.date === tr.date && x.startTime === tr.startTime && Math.abs(x.km - tr.km) < 0.2);
+        if (!dup) { state.trips.unshift(tr); added++; }
+      });
+      closeModal('importModal');
+      saveState(); renderAll();
+      toast(`Tuotu ${added} uutta ajoa ajopäiväkirjaan.`);
+    });
+
+    // ===== LASKUTUS (ZERVANT) =====
+    document.getElementById('btnBillModeGrouped').addEventListener('click', () => {
+      billingMode = 'grouped';
+      document.getElementById('btnBillModeGrouped').classList.add('active');
+      document.getElementById('btnBillModeDetailed').classList.remove('active');
+      renderBilling();
+    });
+    document.getElementById('btnBillModeDetailed').addEventListener('click', () => {
+      billingMode = 'detailed';
+      document.getElementById('btnBillModeDetailed').classList.add('active');
+      document.getElementById('btnBillModeGrouped').classList.remove('active');
+      renderBilling();
+    });
+    ['bClient', 'bFrom', 'bTo', 'bStatus'].forEach(id => document.getElementById(id).addEventListener('change', renderBilling));
+
+    function getFilteredBillingEntries() {
+      const c = document.getElementById('bClient').value;
+      const f = document.getElementById('bFrom').value;
+      const t = document.getElementById('bTo').value;
+      const st = document.getElementById('bStatus').value;
+      return state.entries.filter(e => {
+        if (c && e.client !== c) return false;
+        if (f && e.date < f) return false;
+        if (t && e.date > t) return false;
+        if (st !== 'Kaikki' && e.status !== st) return false;
+        return true;
       });
     }
 
-    if (action === 'calcRoute') {
-      return jsonResponse_(handleCalcRoute_(params));
+    function buildZervantRows(entries) {
+      if (billingMode === 'detailed') {
+        return entries.map(e => ({
+          desc: `${e.date} ${e.product}${e.note ? ' – ' + e.note : ''}`,
+          qty: Number(e.qty || 0),
+          unit: e.unit || 'h',
+          unitPrice: Number(e.unitPrice || 0),
+          vatRate: Number(e.vatRate || 0),
+          netTotal: Number(e.netTotal || 0),
+          grossTotal: Number(e.grossTotal || 0)
+        }));
+      }
+      const map = new Map();
+      entries.forEach(e => {
+        const key = `${e.product}|${e.unit}|${e.unitPrice}|${e.vatRate}`;
+        if (!map.has(key)) {
+          map.set(key, {
+            desc: e.product, qty: 0, unit: e.unit || 'h',
+            unitPrice: Number(e.unitPrice || 0), vatRate: Number(e.vatRate || 0),
+            netTotal: 0, grossTotal: 0, notes: []
+          });
+        }
+        const g = map.get(key);
+        g.qty = round2(g.qty + Number(e.qty || 0));
+        g.netTotal = round2(g.netTotal + Number(e.netTotal || 0));
+        g.grossTotal = round2(g.grossTotal + Number(e.grossTotal || 0));
+        if (e.note && !g.notes.includes(e.note)) g.notes.push(e.note);
+      });
+      return Array.from(map.values()).map(g => ({
+        desc: g.notes.length ? `${g.desc} (${g.notes.slice(0, 3).join(', ')})` : g.desc,
+        qty: g.qty, unit: g.unit, unitPrice: g.unitPrice, vatRate: g.vatRate,
+        netTotal: g.netTotal, grossTotal: g.grossTotal
+      }));
     }
 
-    if (action === 'tripStart') {
-      return jsonResponse_(handleTripStart_(params));
+    function renderBilling() {
+      const sel = document.getElementById('bClient');
+      const prevVal = sel.value;
+      const clientNames = Array.from(new Set([...state.clients.map(c => c.name), ...state.entries.map(e => e.client)])).filter(Boolean).sort();
+      sel.innerHTML = '<option value="">Kaikki asiakkaat</option>' + clientNames.map(name => {
+        const cnt = state.entries.filter(e => e.client === name && e.status === 'Laskuttamaton').length;
+        return `<option value="${esc(name)}">${esc(name)}${cnt ? ` (${cnt} laskuttamatonta)` : ''}</option>`;
+      }).join('');
+      if (clientNames.includes(prevVal)) sel.value = prevVal;
+
+      const entries = getFilteredBillingEntries();
+      const rows = buildZervantRows(entries);
+
+      const totNet = round2(entries.reduce((s, e) => s + Number(e.netTotal || 0), 0));
+      const totGross = round2(entries.reduce((s, e) => s + Number(e.grossTotal || 0), 0));
+      const totVat = round2(totGross - totNet);
+      const totHours = round2(entries.filter(e => e.unit === 'h').reduce((s, e) => s + Number(e.qty || 0), 0));
+
+      document.getElementById('billingSummaryCards').innerHTML = `
+        <div class="stat-box"><div class="lbl">Työtunnit</div><div class="val">${fmtNum(totHours, 2)} h</div></div>
+        <div class="stat-box"><div class="lbl">Veroton yhteensä</div><div class="val">${fmtEur(totNet)}</div></div>
+        <div class="stat-box"><div class="lbl">ALV yhteensä</div><div class="val">${fmtEur(totVat)}</div></div>
+        <div class="stat-box"><div class="lbl">Yhteensä sis. ALV</div><div class="val" style="color:var(--success);">${fmtEur(totGross)}</div></div>`;
+
+      // VAT Breakdown by Rate
+      const vatMap = {};
+      entries.forEach(e => {
+        const rate = Number(e.vatRate || 0);
+        if (!vatMap[rate]) vatMap[rate] = { net: 0, gross: 0 };
+        vatMap[rate].net = round2(vatMap[rate].net + Number(e.netTotal || 0));
+        vatMap[rate].gross = round2(vatMap[rate].gross + Number(e.grossTotal || 0));
+      });
+      const rates = Object.keys(vatMap).map(Number).sort((a, b) => b - a);
+      document.getElementById('vatBreakdownBody').innerHTML = rates.length ? rates.map(r => {
+        const net = vatMap[r].net, gross = vatMap[r].gross, vat = round2(gross - net);
+        return `<tr><td>ALV ${fmtNum(r, 1)} %</td><td class="num">${fmtEur(net)}</td><td class="num">${fmtEur(vat)}</td><td class="num"><strong>${fmtEur(gross)}</strong></td></tr>`;
+      }).join('') + `<tr><td><strong>Yhteensä</strong></td><td class="num"><strong>${fmtEur(totNet)}</strong></td><td class="num"><strong>${fmtEur(totVat)}</strong></td><td class="num"><strong>${fmtEur(totGross)}</strong></td></tr>`
+      : '<tr><td colspan="4" class="muted">Ei laskutettavia rivejä valitulla suodatuksella.</td></tr>';
+
+      // Zervant rows
+      document.getElementById('zervantRowsBody').innerHTML = rows.length ? rows.map((r, i) => `
+        <tr>
+          <td>${esc(r.desc)}</td>
+          <td class="num">${fmtNum(r.qty, 2)}</td>
+          <td>${esc(r.unit)}</td>
+          <td class="num">${fmtNum(r.unitPrice, 2)}</td>
+          <td class="num">${fmtNum(r.vatRate, 1)} %</td>
+          <td class="num"><strong>${fmtEur(r.netTotal)}</strong></td>
+          <td><button class="btn btn-outline btn-sm" onclick="copyZervantLine(${i})">📋</button></td>
+        </tr>`).join('') : '<tr><td colspan="7" class="muted">Ei rivejä.</td></tr>';
+      window._currentZervantRows = rows;
     }
 
-    if (action === 'tripEnd') {
-      return jsonResponse_(handleTripEnd_(params));
-    }
-
-    if (action === 'logTrip') {
-      return jsonResponse_(handleLogTrip_(params));
-    }
-
-    if (action === 'sync') {
-      return jsonResponse_(handleSync_(params));
-    }
-
-    return jsonResponse_({ ok: false, error: 'Tuntematon toiminto: ' + action });
-  } catch (err) {
-    return jsonResponse_({ ok: false, error: String(err && err.message ? err.message : err) });
-  }
-}
-
-// ===== 1. KAKSISUUNTAINEN SYNKRONOINTI (PWA <-> SHEETS) =====
-
-function handleSync_(payload) {
-  const lock = LockService.getScriptLock();
-  lock.waitLock(20000);
-  try {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-
-    // Lue nykyinen tila Google Sheetsistä
-    const sheetEntries = readSheetObjects_(ss, 'Kirjaukset');
-    const sheetClients = readSheetObjects_(ss, 'Asiakkaat');
-    const sheetProducts = readSheetObjects_(ss, 'Tuotteet');
-    const sheetTrips = readSheetObjects_(ss, 'Ajopäiväkirja');
-
-    // Yhdistä: paikalliset päivitykset päivittävät vastaavan rivin,
-    // ja muilta laitteilta / MacroDroidista tulleet uudet rivit säilyvät mukana.
-    const mergedEntries = mergeByKey_(sheetEntries, payload.entries, 'id');
-    const mergedClients = mergeByKey_(sheetClients, payload.clients, 'name', true);
-    const mergedProducts = mergeByKey_(sheetProducts, payload.products, 'name', true);
-    const mergedTrips = mergeByKey_(sheetTrips, payload.trips, 'id');
-
-    // Poista mahdolliset eksplisiittisesti poistetut ID:t, jos sovellus lähettää ne
-    const deletedEntryIds = new Set(payload.deletedEntryIds || []);
-    const deletedTripIds = new Set(payload.deletedTripIds || []);
-    const finalEntries = mergedEntries.filter(r => !deletedEntryIds.has(String(r.id)));
-    const finalTrips = mergedTrips.filter(r => !deletedTripIds.has(String(r.id)));
-
-    // Tallenna vain, jos pyynnössä tuli dataa (GET-kutsu toimii pelkkänä hakuna)
-    if (Array.isArray(payload.entries)) writeSheetObjects_(ss, 'Kirjaukset', finalEntries);
-    if (Array.isArray(payload.clients)) writeSheetObjects_(ss, 'Asiakkaat', mergedClients);
-    if (Array.isArray(payload.products)) writeSheetObjects_(ss, 'Tuotteet', mergedProducts);
-    if (Array.isArray(payload.trips)) writeSheetObjects_(ss, 'Ajopäiväkirja', finalTrips);
-
-    return {
-      ok: true,
-      entries: finalEntries,
-      clients: mergedClients,
-      products: mergedProducts,
-      trips: finalTrips,
-      serverTime: new Date().toISOString()
-    };
-  } finally {
-    lock.releaseLock();
-  }
-}
-
-// ===== 2. GOOGLE MAPS -REITTILASKURI =====
-
-function handleCalcRoute_(params) {
-  const origin = String(params.origin || '').trim();
-  const destination = String(params.destination || '').trim();
-  const roundTrip = params.roundTrip === true || String(params.roundTrip) === 'true';
-
-  if (!origin || !destination) {
-    return { ok: false, error: 'Lähtö- ja kohdeosoite tarvitaan.' };
-  }
-
-  const route = fetchMapsRoute_(origin, destination);
-  const km = roundTrip ? round1_(route.km * 2) : route.km;
-  const durationMin = roundTrip ? route.durationMin * 2 : route.durationMin;
-
-  return {
-    ok: true,
-    km: km,
-    distanceKm: km,
-    durationMin: durationMin,
-    originAddress: route.originAddress,
-    destinationAddress: route.destinationAddress
-  };
-}
-
-// ===== 3. AUTOMAATTINEN AJOPÄIVÄKIRJA (MACRODROID BLUETOOTH) =====
-
-// Suositeltu yhden pyynnön malli (lähetetään, kun Peugeot BT katkeaa)
-function handleLogTrip_(params) {
-  const startLat = parseFloat(String(params.startLat || '').replace(',', '.'));
-  const startLng = parseFloat(String(params.startLng || '').replace(',', '.'));
-  const endLat = parseFloat(String(params.endLat || '').replace(',', '.'));
-  const endLng = parseFloat(String(params.endLng || '').replace(',', '.'));
-
-  if ([startLat, startLng, endLat, endLng].some(isNaN)) {
-    return { ok: false, error: 'Virheelliset GPS-koordinaatit.' };
-  }
-
-  const now = new Date();
-  const dateStr = normalizeDateInput_(params.date) || Utilities.formatDate(now, TIMEZONE, 'yyyy-MM-dd');
-  const endTimeStr = normalizeTimeInput_(params.endTime) || Utilities.formatDate(now, TIMEZONE, 'HH:mm');
-  const startTimeStr = normalizeTimeInput_(params.startTime) || endTimeStr;
-
-  return saveGpsTrip_({
-    startOrigin: startLat + ',' + startLng,
-    endDest: endLat + ',' + endLng,
-    date: dateStr,
-    startTime: startTimeStr,
-    endTime: endTimeStr,
-    odoStart: params.odoStart || '',
-    odoEnd: params.odoEnd || '',
-    note: params.note || 'Automaattinen Bluetooth-ajo (Peugeot e-Expert)'
-  });
-}
-
-// Vaihtoehtoinen 2-vaiheinen malli: alku
-function handleTripStart_(params) {
-  const lat = parseFloat(String(params.lat || '').replace(',', '.'));
-  const lng = parseFloat(String(params.lng || '').replace(',', '.'));
-  if (isNaN(lat) || isNaN(lng)) {
-    return { ok: false, error: 'Lähtökoordinaatit puuttuvat.' };
-  }
-
-  const now = new Date();
-  const state = {
-    lat: lat,
-    lng: lng,
-    date: Utilities.formatDate(now, TIMEZONE, 'yyyy-MM-dd'),
-    startTime: Utilities.formatDate(now, TIMEZONE, 'HH:mm'),
-    odoStart: params.odoStart || ''
-  };
-  PropertiesService.getScriptProperties().setProperty('ACTIVE_BT_TRIP', JSON.stringify(state));
-  return { ok: true, message: 'Ajon alku tallennettu.', start: state };
-}
-
-// Vaihtoehtoinen 2-vaiheinen malli: loppu
-function handleTripEnd_(params) {
-  const props = PropertiesService.getScriptProperties();
-  const raw = props.getProperty('ACTIVE_BT_TRIP');
-  if (!raw) {
-    return { ok: false, error: 'Aktiivista lähtöpistettä ei löytynyt.' };
-  }
-
-  const lat = parseFloat(String(params.lat || '').replace(',', '.'));
-  const lng = parseFloat(String(params.lng || '').replace(',', '.'));
-  if (isNaN(lat) || isNaN(lng)) {
-    return { ok: false, error: 'Loppukoordinaatit puuttuvat.' };
-  }
-
-  const start = JSON.parse(raw);
-  const now = new Date();
-  const res = saveGpsTrip_({
-    startOrigin: start.lat + ',' + start.lng,
-    endDest: lat + ',' + lng,
-    date: start.date,
-    startTime: start.startTime,
-    endTime: Utilities.formatDate(now, TIMEZONE, 'HH:mm'),
-    odoStart: start.odoStart || '',
-    odoEnd: params.odoEnd || '',
-    note: params.note || 'Automaattinen Bluetooth-ajo (Peugeot e-Expert)'
-  });
-
-  props.deleteProperty('ACTIVE_BT_TRIP');
-  return res;
-}
-
-function saveGpsTrip_(info) {
-  const route = fetchMapsRoute_(info.startOrigin, info.endDest);
-  if (route.km < MIN_TRIP_KM) {
-    return {
-      ok: true,
-      skipped: true,
-      km: route.km,
-      message: 'Ajo ohitettiin (alle ' + MIN_TRIP_KM + ' km).'
-    };
-  }
-
-  const lock = LockService.getScriptLock();
-  lock.waitLock(15000);
-  try {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const clients = readSheetObjects_(ss, 'Asiakkaat');
-    const matchedClient = matchClientByAddress_(clients, route.destinationAddress);
-
-    const trip = {
-      id: 'bt-' + Date.now(),
-      date: info.date,
-      startTime: info.startTime,
-      endTime: info.endTime,
-      origin: route.originAddress,
-      destination: route.destinationAddress,
-      km: route.km,
-      odoStart: info.odoStart,
-      odoEnd: info.odoEnd,
-      type: 'Työajo',
-      client: matchedClient,
-      note: info.note,
-      source: 'Bluetooth/MacroDroid',
-      billingStatus: 'Laskuttamaton'
+    window.copyZervantLine = function(idx) {
+      const r = (window._currentZervantRows || [])[idx];
+      if (!r) return;
+      const txt = `${r.desc}\t${fmtNum(r.qty, 2)}\t${r.unit}\t${fmtNum(r.unitPrice, 2)}\t${fmtNum(r.vatRate, 1)}%`;
+      navigator.clipboard.writeText(txt).then(() => toast('Rivi kopioitu leikepöydälle!'));
     };
 
-    const sheet = getOrCreateSheet_(ss, 'Ajopäiväkirja');
-    const row = SCHEMAS.Ajopäiväkirja.map(k => formatCellForWrite_(k, trip[k]));
-    sheet.appendRow(row);
+    document.getElementById('btnCopyAllText').addEventListener('click', () => {
+      const rows = window._currentZervantRows || [];
+      if (!rows.length) { toast('Ei kopioitavia rivejä.', 'err'); return; }
+      const lines = rows.map(r => `${r.desc} | ${fmtNum(r.qty, 2)} ${r.unit} × ${fmtEur(r.unitPrice)} (ALV ${fmtNum(r.vatRate, 1)} %) = ${fmtEur(r.netTotal)}`);
+      navigator.clipboard.writeText(lines.join('\n')).then(() => toast('Koko yhteenveto kopioitu!'));
+    });
 
-    return {
-      ok: true,
-      message: 'Ajo tallennettu: ' + route.km + ' km (' + route.originAddress + ' -> ' + route.destinationAddress + ')',
-      trip: trip
+    document.getElementById('btnMarkBilled').addEventListener('click', () => {
+      const entries = getFilteredBillingEntries().filter(e => e.status === 'Laskuttamaton');
+      if (!entries.length) { toast('Ei laskuttamattomia rivejä valittuna.', 'err'); return; }
+      const inv = prompt(`Merkitään ${entries.length} riviä laskutetuksi. Zervant-laskunumero (valinnainen):`, '');
+      if (inv === null) return;
+      entries.forEach(e => { e.status = 'Laskutettu'; if (inv.trim()) e.invoiceNo = inv.trim(); });
+      saveState(); renderAll();
+      toast(`${entries.length} riviä merkitty laskutetuksi!`);
+    });
+
+    document.getElementById('btnPrintPdf').addEventListener('click', () => {
+      const entries = getFilteredBillingEntries();
+      if (!entries.length) { toast('Ei rivejä PDF-erittelyyn.', 'err'); return; }
+      const clientName = document.getElementById('bClient').value || 'Useita asiakkaita';
+      const clientObj = state.clients.find(c => c.name === clientName) || {};
+      const from = document.getElementById('bFrom').value || '-';
+      const to = document.getElementById('bTo').value || '-';
+      const totNet = round2(entries.reduce((s, e) => s + Number(e.netTotal || 0), 0));
+      const totGross = round2(entries.reduce((s, e) => s + Number(e.grossTotal || 0), 0));
+      const totVat = round2(totGross - totNet);
+
+      const vatMap = {};
+      entries.forEach(e => {
+        const r = Number(e.vatRate || 0);
+        if (!vatMap[r]) vatMap[r] = { net: 0, gross: 0 };
+        vatMap[r].net = round2(vatMap[r].net + Number(e.netTotal || 0));
+        vatMap[r].gross = round2(vatMap[r].gross + Number(e.grossTotal || 0));
+      });
+
+      document.getElementById('printArea').innerHTML = `
+        <div class="p-head">
+          <div>
+            <h1>Tunti- ja kustannuserittely</h1>
+            <div><strong>${esc(state.settings.companyName || 'Työajanseuranta')}</strong>${state.settings.companyBusinessId ? ' · Y-tunnus: ' + esc(state.settings.companyBusinessId) : ''}</div>
+            <div>Päiväys: ${todayISO()} · Aikaväli: ${esc(from)} – ${esc(to)}</div>
+          </div>
+          <div style="text-align:right;">
+            <div><strong>Asiakas:</strong> ${esc(clientName)}</div>
+            ${clientObj.businessId ? `<div>Y-tunnus: ${esc(clientObj.businessId)}</div>` : ''}
+            ${clientObj.address ? `<div>${esc(clientObj.address)}</div>` : ''}
+          </div>
+        </div>
+        <h2>Yksityiskohtainen erittely</h2>
+        <table>
+          <thead><tr><th>Päivä</th><th>Klo</th><th>Tuote / Työlaji</th><th>Selite</th><th style="text-align:right;">Määrä</th><th style="text-align:right;">á-hinta 0%</th><th style="text-align:right;">ALV %</th><th style="text-align:right;">Yht. alv 0%</th></tr></thead>
+          <tbody>
+            ${entries.map(e => `<tr><td>${esc(e.date)}</td><td>${esc(e.startTime || '')}${e.endTime ? '–' + esc(e.endTime) : ''}</td><td>${esc(e.product)}</td><td>${esc(e.note || '')}</td><td style="text-align:right;">${fmtNum(e.qty, 2)} ${esc(e.unit)}</td><td style="text-align:right;">${fmtEur(e.unitPrice)}</td><td style="text-align:right;">${fmtNum(e.vatRate, 1)} %</td><td style="text-align:right;">${fmtEur(e.netTotal)}</td></tr>`).join('')}
+          </tbody>
+        </table>
+        <h2>ALV-erittely ja yhteenveto</h2>
+        <table>
+          <thead><tr><th>ALV-kanta</th><th style="text-align:right;">Veroton (€)</th><th style="text-align:right;">ALV (€)</th><th style="text-align:right;">Yhteensä sis. ALV (€)</th></tr></thead>
+          <tbody>
+            ${Object.keys(vatMap).map(Number).sort((a,b)=>b-a).map(r => `<tr><td>ALV ${fmtNum(r,1)} %</td><td style="text-align:right;">${fmtEur(vatMap[r].net)}</td><td style="text-align:right;">${fmtEur(round2(vatMap[r].gross - vatMap[r].net))}</td><td style="text-align:right;">${fmtEur(vatMap[r].gross)}</td></tr>`).join('')}
+            <tr><td><strong>YHTEENSÄ</strong></td><td style="text-align:right;"><strong>${fmtEur(totNet)}</strong></td><td style="text-align:right;"><strong>${fmtEur(totVat)}</strong></td><td style="text-align:right;"><strong>${fmtEur(totGross)}</strong></td></tr>
+          </tbody>
+        </table>`;
+      window.print();
+    });
+
+    // ===== CSV EXPORTS =====
+    function downloadFile(filename, content, mime = 'text/csv;charset=utf-8;') {
+      const blob = new Blob(['\uFEFF' + content], { type: mime });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      a.click();
+    }
+    document.getElementById('btnExportBillCsv').addEventListener('click', () => {
+      const rows = window._currentZervantRows || [];
+      const csv = ['Kuvaus;Määrä;Yksikkö;Hinta_alv0;ALV_prosentti;Yhteensa_alv0;Yhteensa_sis_ALV']
+        .concat(rows.map(r => [r.desc, r.qty, r.unit, r.unitPrice, r.vatRate, r.netTotal, r.grossTotal].map(v => `"${String(v).replace(/"/g, '""')}"`).join(';'))).join('\n');
+      downloadFile(`laskutusrivit_${todayISO()}.csv`, csv);
+    });
+    document.getElementById('btnExportZervantClients').addEventListener('click', () => {
+      const csv = ['Nimi;Y-tunnus;Osoite;Sähköposti;Muistiinpanot']
+        .concat(state.clients.map(c => [c.name, c.businessId, c.address, c.email, c.notes].map(v => `"${String(v||'').replace(/"/g, '""')}"`).join(';'))).join('\n');
+      downloadFile(`zervant_asiakkaat_${todayISO()}.csv`, csv);
+    });
+    document.getElementById('btnExportZervantProducts').addEventListener('click', () => {
+      const csv = ['Nimi;Yksikkö;Hinta_alv0;ALV_prosentti']
+        .concat(state.products.map(p => [p.name, p.unit, p.price, p.vatRate].map(v => `"${String(v||'').replace(/"/g, '""')}"`).join(';'))).join('\n');
+      downloadFile(`zervant_tuotteet_${todayISO()}.csv`, csv);
+    });
+    document.getElementById('btnExportTripsCsv').addEventListener('click', () => {
+      const csv = ['Päivä;Alku;Loppu;Lähtöosoite;Kohdeosoite;Km;Mittari_alku;Mittari_loppu;Tyyppi;Asiakas;Selite;Lähde;Laskutustila']
+        .concat(state.trips.map(t => [t.date, t.startTime, t.endTime, t.origin, t.destination, t.km, t.odoStart, t.odoEnd, t.type, t.client, t.note, t.source, t.billingStatus].map(v => `"${String(v||'').replace(/"/g, '""')}"`).join(';'))).join('\n');
+      downloadFile(`ajopaivakirja_${todayISO()}.csv`, csv);
+    });
+
+    // ===== TUOTTEET (PRODUCTS LIBRARY) =====
+    function updateProdModalPreview() {
+      const p = Number(document.getElementById('pPrice').value) || 0;
+      const v = Number(document.getElementById('pVat').value) || 0;
+      const vat = round2(p * v / 100);
+      document.getElementById('pPrevNet').textContent = fmtEur(p);
+      document.getElementById('pPrevVat').textContent = fmtEur(vat);
+      document.getElementById('pPrevGross').textContent = fmtEur(p + vat);
+    }
+    ['pPrice', 'pVat'].forEach(id => document.getElementById(id).addEventListener('input', updateProdModalPreview));
+
+    function openProductModal(prod = null) {
+      document.getElementById('prodModalTitle').textContent = prod ? 'Muokkaa tuotetta' : 'Lisää uusi tuote';
+      document.getElementById('pOrigName').value = prod ? prod.name : '';
+      document.getElementById('pName').value = prod ? prod.name : '';
+      document.getElementById('pCategory').value = prod ? (prod.category || 'Tarvike') : 'Tarvike';
+      document.getElementById('pUnit').value = prod ? (prod.unit || 'kpl') : 'kpl';
+      document.getElementById('pPrice').value = prod ? prod.price : 0;
+      document.getElementById('pVat').value = prod ? String(prod.vatRate) : '25.5';
+      document.getElementById('pUseClientRate').checked = prod ? !!prod.useClientRate : false;
+      updateProdModalPreview();
+      openModal('productModal');
+    }
+    document.getElementById('btnNewProduct').addEventListener('click', () => openProductModal(null));
+    document.getElementById('btnSaveProduct').addEventListener('click', () => {
+      const name = document.getElementById('pName').value.trim();
+      if (!name) { toast('Syötä tuotteen nimi.', 'err'); return; }
+      const orig = document.getElementById('pOrigName').value;
+      const obj = {
+        name,
+        category: document.getElementById('pCategory').value,
+        unit: document.getElementById('pUnit').value.trim() || 'kpl',
+        price: Number(document.getElementById('pPrice').value) || 0,
+        vatRate: Number(document.getElementById('pVat').value) || 0,
+        useClientRate: document.getElementById('pUseClientRate').checked
+      };
+      const idx = state.products.findIndex(p => p.name === (orig || name));
+      if (idx >= 0) state.products[idx] = obj; else state.products.push(obj);
+      closeModal('productModal');
+      saveState(); renderAll();
+      toast('Tuote tallennettu.');
+    });
+    window.editProductByName = function(name) {
+      const p = state.products.find(x => x.name === name);
+      if (p) openProductModal(p);
     };
-  } finally {
-    lock.releaseLock();
-  }
-}
-
-// ===== APUFUNKTIOT =====
-
-function fetchMapsRoute_(origin, destination) {
-  const res = Maps.newDirectionFinder()
-    .setOrigin(origin)
-    .setDestination(destination)
-    .setMode(Maps.DirectionFinder.Mode.DRIVING)
-    .setLanguage('fi')
-    .getDirections();
-
-  if (!res || !res.routes || !res.routes.length) {
-    throw new Error('Google Maps ei löytänyt reittiä annetuille osoitteille.');
-  }
-
-  const leg = res.routes[0].legs[0];
-  return {
-    km: round1_(leg.distance.value / 1000),
-    durationMin: Math.round(leg.duration.value / 60),
-    originAddress: cleanAddress_(leg.start_address),
-    destinationAddress: cleanAddress_(leg.end_address)
-  };
-}
-
-function cleanAddress_(addr) {
-  return String(addr || '').replace(/,\s*(Suomi|Finland)$/i, '').trim();
-}
-
-function matchClientByAddress_(clients, destAddress) {
-  const destNorm = String(destAddress || '').toLowerCase();
-  if (!destNorm) return '';
-  for (let i = 0; i < clients.length; i++) {
-    const cAddr = String(clients[i].address || '').trim().toLowerCase();
-    if (!cAddr) continue;
-    // Vertaa katuosoiteosaa (ennen pilkkua)
-    const streetPart = cAddr.split(',')[0].trim();
-    if (streetPart.length >= 4 && destNorm.indexOf(streetPart) !== -1) {
-      return clients[i].name;
+    window.deleteProductByName = function(name) {
+      if (!confirm(`Poistetaanko tuote "${name}"?`)) return;
+      state.products = state.products.filter(x => x.name !== name);
+      saveState(); renderAll();
+      toast('Tuote poistettu.', 'info');
+    };
+    function renderProducts() {
+      const q = document.getElementById('prodSearch').value.trim().toLowerCase();
+      const cat = document.getElementById('prodCatFilter').value;
+      const list = state.products.filter(p => {
+        if (cat && p.category !== cat) return false;
+        if (q && !p.name.toLowerCase().includes(q)) return false;
+        return true;
+      });
+      document.getElementById('productsList').innerHTML = list.map(p => {
+        const gross = round2(Number(p.price || 0) * (1 + Number(p.vatRate || 0) / 100));
+        return `
+          <div class="entry-row" style="border:1px solid var(--border);border-radius:10px;margin-bottom:8px;background:var(--surface-2);">
+            <div>
+              <div><strong>${esc(p.name)}</strong> <span class="pill pill-muted">${esc(p.category || 'Muu')}</span></div>
+              <div class="entry-meta">${fmtEur(p.price)} / ${esc(p.unit)} (alv 0%) · ALV ${fmtNum(p.vatRate, 1)}% · sis. ALV ${fmtEur(gross)}${p.useClientRate ? ' · Asiakaskohtainen hinta' : ''}</div>
+            </div>
+            <div class="row" style="gap:6px;">
+              <button class="btn btn-outline btn-sm" onclick="editProductByName('${esc(p.name)}')">✏️</button>
+              <button class="btn btn-outline btn-sm" onclick="deleteProductByName('${esc(p.name)}')">🗑</button>
+            </div>
+          </div>`;
+      }).join('') || '<div class="muted">Ei tuotteita.</div>';
     }
-  }
-  return '';
-}
+    document.getElementById('prodSearch').addEventListener('input', renderProducts);
+    document.getElementById('prodCatFilter').addEventListener('change', renderProducts);
 
-function getOrCreateSheet_(ss, name) {
-  let sheet = ss.getSheetByName(name);
-  if (!sheet) {
-    sheet = ss.insertSheet(name);
-    sheet.appendRow(SCHEMAS[name]);
-  }
-  return sheet;
-}
-
-function readSheetObjects_(ss, sheetName) {
-  const sheet = getOrCreateSheet_(ss, sheetName);
-  const values = sheet.getDataRange().getValues();
-  if (values.length < 2) return [];
-
-  const headers = values[0].map(h => String(h).trim());
-  const out = [];
-
-  for (let r = 1; r < values.length; r++) {
-    const row = values[r];
-    if (row.every(c => c === '' || c === null)) continue;
-    const obj = {};
-    for (let c = 0; c < headers.length; c++) {
-      const key = headers[c];
-      if (!key) continue;
-      obj[key] = normalizeCellFromRead_(key, row[c]);
+    // ===== ASIAKKAAT (CLIENTS LIBRARY) =====
+    function openClientModal(c = null) {
+      document.getElementById('clientModalTitle').textContent = c ? 'Muokkaa asiakasta' : 'Lisää uusi asiakas';
+      document.getElementById('cOrigName').value = c ? c.name : '';
+      document.getElementById('cName').value = c ? c.name : '';
+      document.getElementById('cRate').value = c && c.hourlyRate !== '' ? c.hourlyRate : '';
+      document.getElementById('cVat').value = c ? String(c.vatRate ?? 25.5) : '25.5';
+      document.getElementById('cAddress').value = c ? (c.address || '') : '';
+      document.getElementById('cBid').value = c ? (c.businessId || '') : '';
+      document.getElementById('cEmail').value = c ? (c.email || '') : '';
+      document.getElementById('cNotes').value = c ? (c.notes || '') : '';
+      openModal('clientModal');
     }
-    out.push(obj);
-  }
-  return out;
-}
-
-function writeSheetObjects_(ss, sheetName, list) {
-  const sheet = getOrCreateSheet_(ss, sheetName);
-  const cols = SCHEMAS[sheetName];
-
-  const rows = [cols];
-  list.forEach(item => {
-    const row = cols.map(k => formatCellForWrite_(k, item[k]));
-    rows.push(row);
-  });
-
-  // Tyhjennä vanhat datarivit säilyttäen sarakemuotoilut
-  const lastRow = Math.max(sheet.getLastRow(), rows.length);
-  sheet.getRange(1, 1, lastRow, cols.length).clearContent();
-  sheet.getRange(1, 1, rows.length, cols.length).setValues(rows);
-
-  // Kirjaukset-välilehden laskentakaavat (M = netTotal, N = grossTotal), jotta Laskutuskoonti pysyy aina ajan tasalla
-  if (sheetName === 'Kirjaukset' && rows.length > 1) {
-    const numDataRows = rows.length - 1;
-    const netFormulas = [];
-    const grossFormulas = [];
-    for (let i = 0; i < numDataRows; i++) {
-      const rNum = i + 2;
-      netFormulas.push(['=I' + rNum + '*K' + rNum]);
-      grossFormulas.push(['=M' + rNum + '*(1+L' + rNum + '/100)']);
+    document.getElementById('btnNewClient').addEventListener('click', () => openClientModal(null));
+    document.getElementById('btnSaveClient').addEventListener('click', () => {
+      const name = document.getElementById('cName').value.trim();
+      if (!name) { toast('Syötä asiakkaan nimi.', 'err'); return; }
+      const orig = document.getElementById('cOrigName').value;
+      const obj = {
+        name,
+        hourlyRate: document.getElementById('cRate').value === '' ? '' : Number(document.getElementById('cRate').value),
+        vatRate: Number(document.getElementById('cVat').value) || 0,
+        address: document.getElementById('cAddress').value.trim(),
+        businessId: document.getElementById('cBid').value.trim(),
+        email: document.getElementById('cEmail').value.trim(),
+        notes: document.getElementById('cNotes').value.trim()
+      };
+      const idx = state.clients.findIndex(x => x.name === (orig || name));
+      if (idx >= 0) state.clients[idx] = obj; else state.clients.push(obj);
+      closeModal('clientModal');
+      saveState(); renderAll();
+      toast('Asiakas tallennettu.');
+    });
+    window.editClientByName = function(name) {
+      const c = state.clients.find(x => x.name === name);
+      if (c) openClientModal(c);
+    };
+    window.deleteClientByName = function(name) {
+      if (!confirm(`Poistetaanko asiakas "${name}"?`)) return;
+      state.clients = state.clients.filter(x => x.name !== name);
+      saveState(); renderAll();
+      toast('Asiakas poistettu.', 'info');
+    };
+    function renderClients() {
+      const q = document.getElementById('clientSearch').value.trim().toLowerCase();
+      const list = state.clients.filter(c => !q || c.name.toLowerCase().includes(q) || (c.address || '').toLowerCase().includes(q));
+      document.getElementById('clientsList').innerHTML = list.map(c => `
+        <div class="entry-row" style="border:1px solid var(--border);border-radius:10px;margin-bottom:8px;background:var(--surface-2);">
+          <div>
+            <div><strong>${esc(c.name)}</strong> ${c.businessId ? `<span class="muted">(${esc(c.businessId)})</span>` : ''}</div>
+            <div class="entry-meta">${c.hourlyRate !== '' && c.hourlyRate != null ? fmtEur(c.hourlyRate) + '/h' : 'Oletushinta'} · ALV ${fmtNum(c.vatRate ?? 25.5, 1)}%${c.address ? ' · 📍 ' + esc(c.address) : ''}</div>
+          </div>
+          <div class="row" style="gap:6px;">
+            <button class="btn btn-outline btn-sm" onclick="editClientByName('${esc(c.name)}')">✏️</button>
+            <button class="btn btn-outline btn-sm" onclick="deleteClientByName('${esc(c.name)}')">🗑</button>
+          </div>
+        </div>`).join('') || '<div class="muted">Ei asiakkaita.</div>';
     }
-    sheet.getRange(2, 13, numDataRows, 1).setFormulas(netFormulas);
-    sheet.getRange(2, 14, numDataRows, 1).setFormulas(grossFormulas);
-  }
-}
+    document.getElementById('clientSearch').addEventListener('input', renderClients);
 
-function mergeByKey_(sheetList, clientList, keyField, caseInsensitive) {
-  const map = new Map();
-  const norm = v => caseInsensitive ? String(v || '').trim().toLowerCase() : String(v || '').trim();
+    // ===== SETTINGS & GOOGLE SHEETS SYNC =====
+    function updateSyncBadge(statusOverride) {
+      const dot = document.getElementById('syncDot');
+      const lbl = document.getElementById('syncLabel');
+      if (statusOverride === 'syncing') { dot.className = 'dot warn'; lbl.textContent = 'Synkronoi...'; return; }
+      if (statusOverride === 'ok') { dot.className = 'dot ok'; lbl.textContent = 'Synkronoitu'; return; }
+      if (statusOverride === 'err') { dot.className = 'dot err'; lbl.textContent = 'Virhe'; return; }
+      if (state.settings.scriptUrl) { dot.className = 'dot ok'; lbl.textContent = 'Sheets valmis'; }
+      else { dot.className = 'dot'; lbl.textContent = 'Paikallinen'; }
+    }
 
-  (sheetList || []).forEach(item => {
-    const k = norm(item[keyField]);
-    if (k) map.set(k, item);
-  });
+    async function callAppsScript(payload) {
+      const url = state.settings.scriptUrl.trim();
+      if (!url) throw new Error('Apps Script Web App URL puuttuu Asetuksista.');
+      const body = Object.assign({}, payload, { token: state.settings.apiToken || '' });
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(body),
+        redirect: 'follow'
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return await res.json();
+    }
 
-  if (Array.isArray(clientList)) {
-    clientList.forEach(item => {
-      const k = norm(item[keyField]);
-      if (k) {
-        const prev = map.get(k) || {};
-        map.set(k, Object.assign({}, prev, item));
+    async function syncWithSheets() {
+      if (!state.settings.scriptUrl) { openSettingsModal(); toast('Syötä ensin Apps Script Web App URL.', 'info'); return; }
+      updateSyncBadge('syncing');
+      try {
+        const res = await callAppsScript({
+          action: 'sync',
+          entries: state.entries,
+          clients: state.clients,
+          products: state.products,
+          trips: state.trips,
+          deletedEntryIds: state.deletedEntryIds,
+          deletedTripIds: state.deletedTripIds
+        });
+        if (!res.ok) throw new Error(res.error || 'Synkronointi epäonnistui');
+        if (Array.isArray(res.entries)) state.entries = res.entries;
+        if (Array.isArray(res.clients)) state.clients = res.clients;
+        if (Array.isArray(res.products) && res.products.length) state.products = res.products;
+        if (Array.isArray(res.trips)) state.trips = res.trips;
+        state.deletedEntryIds = [];
+        state.deletedTripIds = [];
+        saveState(); renderAll();
+        updateSyncBadge('ok');
+        toast('Synkronoitu Google Sheetsin kanssa!');
+      } catch (e) {
+        updateSyncBadge('err');
+        toast('Synkronointivirhe: ' + e.message, 'err');
+      }
+    }
+
+    function openSettingsModal() {
+      document.getElementById('sScriptUrl').value = state.settings.scriptUrl || '';
+      document.getElementById('sApiToken').value = state.settings.apiToken || '';
+      document.getElementById('sRounding').value = String(state.settings.roundingMin || 15);
+      document.getElementById('sHomeAddr').value = state.settings.homeAddress || '';
+      document.getElementById('sCompany').value = state.settings.companyName || '';
+      document.getElementById('sCompanyBid').value = state.settings.companyBusinessId || '';
+      openModal('settingsModal');
+    }
+    document.getElementById('btnOpenSettings').addEventListener('click', openSettingsModal);
+    document.getElementById('btnTopSync').addEventListener('click', syncWithSheets);
+
+    function saveSettingsFromUI() {
+      state.settings.scriptUrl = document.getElementById('sScriptUrl').value.trim();
+      state.settings.apiToken = document.getElementById('sApiToken').value.trim();
+      state.settings.roundingMin = Number(document.getElementById('sRounding').value) || 15;
+      state.settings.homeAddress = document.getElementById('sHomeAddr').value.trim();
+      state.settings.companyName = document.getElementById('sCompany').value.trim();
+      state.settings.companyBusinessId = document.getElementById('sCompanyBid').value.trim();
+      if (!document.getElementById('trOrigin').value) document.getElementById('trOrigin').value = state.settings.homeAddress;
+      saveState();
+    }
+    document.getElementById('btnSaveSettings').addEventListener('click', () => {
+      saveSettingsFromUI(); closeModal('settingsModal'); renderAll(); toast('Asetukset tallennettu!');
+    });
+    document.getElementById('btnTestConn').addEventListener('click', async () => {
+      saveSettingsFromUI();
+      try {
+        const res = await callAppsScript({ action: 'ping' });
+        if (!res.ok) throw new Error(res.error || 'Yhteysvirhe');
+        updateSyncBadge('ok');
+        toast(res.message || 'Yhteys Google Sheetsiin toimii!');
+      } catch (e) {
+        updateSyncBadge('err');
+        toast('Yhteystesti epäonnistui: ' + e.message, 'err');
       }
     });
-  }
-  return Array.from(map.values());
-}
+    document.getElementById('btnSyncNow').addEventListener('click', () => { saveSettingsFromUI(); syncWithSheets(); });
 
-function normalizeCellFromRead_(key, val) {
-  if (val instanceof Date) {
-    if (key === 'date') return Utilities.formatDate(val, TIMEZONE, 'yyyy-MM-dd');
-    if (key === 'startTime' || key === 'endTime') return Utilities.formatDate(val, TIMEZONE, 'HH:mm');
-  }
-  if (key === 'useClientRate') {
-    return val === true || String(val).toUpperCase() === 'TRUE';
-  }
-  if (['breakMin', 'rawMin', 'qty', 'unitPrice', 'vatRate', 'netTotal', 'grossTotal', 'hourlyRate', 'price', 'km'].indexOf(key) !== -1) {
-    if (val === '' || val === null) return '';
-    const num = Number(val);
-    return isNaN(num) ? 0 : num;
-  }
-  return val === null || val === undefined ? '' : String(val);
-}
+    document.getElementById('btnBackupJson').addEventListener('click', () => {
+      downloadFile(`tyoaika_varmuuskopio_${todayISO()}.json`, JSON.stringify(state, null, 2), 'application/json');
+    });
+    document.getElementById('restoreJsonInput').addEventListener('change', async (ev) => {
+      const f = ev.target.files[0]; if (!f) return;
+      try {
+        const parsed = JSON.parse(await f.text());
+        state = Object.assign(defaultState(), parsed);
+        saveState(); applyTheme(); renderAll();
+        toast('Varmuuskopio palautettu!');
+      } catch (e) { toast('Virheellinen JSON-tiedosto.', 'err'); }
+      ev.target.value = '';
+    });
+    document.getElementById('btnClearDemo').addEventListener('click', () => {
+      if (!confirm('Poistetaanko esimerkkikirjaukset (demo-1) ja Esimerkki Oy?')) return;
+      state.entries = state.entries.filter(e => e.id !== 'demo-1' && e.client !== 'Esimerkki Oy');
+      state.clients = state.clients.filter(c => c.name !== 'Esimerkki Oy');
+      saveState(); renderAll(); toast('Esimerkkidata tyhjennetty.');
+    });
 
-function formatCellForWrite_(key, val) {
-  if (val === undefined || val === null) return '';
-  if (key === 'date' || key === 'startTime' || key === 'endTime') {
-    const s = String(val).trim();
-    return s ? "'" + s : ''; // Estää Sheetsin päivämäärä/kellonaika-automaattimuunnoksen
-  }
-  return val;
-}
+    // ===== RENDER ALL =====
+    function refreshDatalists() {
+      document.getElementById('clientList').innerHTML = state.clients.map(c => `<option value="${esc(c.name)}">`).join('');
+      document.getElementById('productList').innerHTML = state.products.map(p => `<option value="${esc(p.name)}">`).join('');
+    }
+    function renderAll() {
+      refreshDatalists();
+      renderTimerUI();
+      renderDailyEntries();
+      renderTrips();
+      renderBilling();
+      renderProducts();
+      renderClients();
+      updateSyncBadge();
+    }
 
-function normalizeDateInput_(s) {
-  if (!s) return '';
-  const m = String(s).trim().match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
-  if (!m) return '';
-  return m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2);
-}
-
-function normalizeTimeInput_(s) {
-  if (!s) return '';
-  const m = String(s).trim().match(/^(\d{1,2}):(\d{1,2})/);
-  if (!m) return '';
-  return ('0' + m[1]).slice(-2) + ':' + ('0' + m[2]).slice(-2);
-}
-
-function round1_(n) {
-  return Math.round(n * 10) / 10;
-}
-
-function jsonResponse_(obj) {
-  return ContentService
-    .createTextOutput(JSON.stringify(obj))
-    .setMimeType(ContentService.MimeType.JSON);
-}
+    // ===== INIT =====
+    applyTheme();
+    const today = todayISO();
+    document.getElementById('logDate').value = today;
+    document.getElementById('mDate').value = today;
+    document.getElementById('trDate').value = today;
+    document.getElementById('trOrigin').value = state.settings.homeAddress || '';
+    document.getElementById('tripFilterMonth').value = today.slice(0, 7);
+    document.getElementById('bFrom').value = today.slice(0, 7) + '-01';
+    document.getElementById('bTo').value = today;
+    if (state.activeTimer) {
+      document.getElementById('tClient').value = state.activeTimer.client;
+      document.getElementById('tProduct').value = state.activeTimer.product;
+      document.getElementById('tNote').value = state.activeTimer.note || '';
+    }
+    updateMaterialPreview();
+    renderAll();
+    timerInterval = setInterval(() => { if (state.activeTimer) renderTimerUI(); }, 1000);
+  </script>
+</body>
+</html>
