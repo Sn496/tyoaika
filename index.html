@@ -104,7 +104,7 @@
     .view { display: none; }
     .view.active { display: block; }
 
-    /* Bottom Nav (Mobile) & Tablet wide nav */
+    /* Bottom Nav */
     .bottom-nav {
       position: fixed; bottom: 0; left: 0; right: 0; z-index: 45;
       height: var(--nav-h);
@@ -137,7 +137,7 @@
     }
     .card-title {
       font-size: 16px; font-weight: 700; margin: 0 0 12px;
-      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
     }
     .muted { color: var(--muted); font-size: 13px; }
     .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
@@ -171,6 +171,7 @@
     .btn-danger { background: var(--danger); color: #ffffff; }
     .btn-outline { background: var(--surface-2); border: 1px solid var(--border); color: var(--text); }
     .btn-sm { min-height: 36px; padding: 6px 11px; font-size: 13px; border-radius: 8px; }
+    .btn-xs { min-height: 32px; padding: 4px 9px; font-size: 12px; border-radius: 7px; }
     .btn-block { width: 100%; }
 
     /* Timer Hero */
@@ -236,6 +237,35 @@
     .entry-meta { font-size: 12px; color: var(--muted); margin-top: 3px; }
     .entry-price { text-align: right; font-weight: 800; font-size: 15px; white-space: nowrap; }
 
+    /* Customer Billing Card */
+    .bill-client-card {
+      background: var(--surface);
+      border: 2px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 16px;
+      overflow: hidden;
+      box-shadow: var(--shadow);
+    }
+    .bill-client-header {
+      background: var(--surface-2);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 16px;
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+    }
+    .bill-client-body { padding: 14px 16px; }
+    .bill-client-vat-box {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+    }
+    .bill-client-totals {
+      display: flex; flex-wrap: wrap; gap: 14px; align-items: center; justify-content: flex-end;
+      margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border);
+      font-size: 14px;
+    }
+
     /* Tables */
     .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
@@ -296,13 +326,15 @@
     @media print {
       body { background: #fff !important; color: #000 !important; }
       .topbar, .app-shell, .bottom-nav, .modal-backdrop, .toast-wrap { display: none !important; }
-      #printArea { display: block !important; padding: 10mm; font-size: 11pt; color: #000; }
-      #printArea h1 { font-size: 18pt; margin: 0 0 6px; }
-      #printArea h2 { font-size: 13pt; margin: 16px 0 6px; border-bottom: 1px solid #333; padding-bottom: 3px; }
-      #printArea table { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 9.5pt; }
+      #printArea { display: block !important; padding: 8mm; font-size: 10.5pt; color: #000; }
+      #printArea .print-page { page-break-after: always; }
+      #printArea .print-page:last-child { page-break-after: auto; }
+      #printArea h1 { font-size: 17pt; margin: 0 0 6px; }
+      #printArea h2 { font-size: 12.5pt; margin: 14px 0 6px; border-bottom: 1px solid #333; padding-bottom: 3px; }
+      #printArea table { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 9.2pt; }
       #printArea th, #printArea td { border: 1px solid #cbd5e1; padding: 5px 6px; color: #000; background: #fff !important; }
       #printArea th { background: #f1f5f9 !important; font-weight: 700; }
-      #printArea .p-head { display: flex; justify-content: space-between; margin-bottom: 14px; border-bottom: 2px solid #0f172a; padding-bottom: 10px; }
+      #printArea .p-head { display: flex; justify-content: space-between; margin-bottom: 12px; border-bottom: 2px solid #0f172a; padding-bottom: 10px; }
     }
   </style>
 </head>
@@ -410,7 +442,7 @@
             </div>
             <div class="vat-preview" id="mVatPreview">
               <div><div class="v-lbl">Veroton</div><div class="v-val" id="mPrevNet">0,00 €</div></div>
-              <div><div class="v-lbl">ALV (25,5 %)</div><div class="v-val" id="mPrevVat">0,00 €</div></div>
+              <div><div class="v-lbl" id="mPrevVatLbl">ALV (25,5 %)</div><div class="v-val" id="mPrevVat">0,00 €</div></div>
               <div><div class="v-lbl">Yhteensä sis. ALV</div><div class="v-val" id="mPrevGross">0,00 €</div></div>
             </div>
             <button class="btn btn-primary btn-block" style="margin-top:12px;" id="btnAddMaterial">➕ Lisää tarvikerivi</button>
@@ -528,7 +560,7 @@
             <div class="card-title">
               <span>📥 Tiedostotuonti (MyPeugeot &amp; Google Timeline)</span>
             </div>
-            <p class="muted" style="margin:0 0 10px;">Tuo ajot MyPeugeot-viennistä (`.csv`, `.json`, `.myc`) tai Google Maps Aikajanasta (`Timeline.json`). Voit esikatsella ja valita tuotavat ajot.</p>
+            <p class="muted" style="margin:0 0 10px;">Tuo ajot MyPeugeot-viennistä (.csv, .json, .myc) tai Google Maps Aikajanasta (Timeline.json). Voit esikatsella ja valita tuotavat ajot.</p>
             <input type="file" id="tripFileInput" accept=".csv,.json,.myc,.txt" />
           </div>
         </div>
@@ -561,11 +593,11 @@
       </div>
     </section>
 
-    <!-- ==================== 3. LASKUTUS (ZERVANT) ==================== -->
+    <!-- ==================== 3. LASKUTUS (ZERVANT – ASIAKASKOHTAINEN) ==================== -->
     <section class="view" id="view-laskutus">
       <div class="card">
         <div class="card-title">
-          <span>🧾 Laskutus &amp; Zervant-koonti</span>
+          <span>🧾 Laskutus &amp; Zervant-koonti (asiakaskohtainen)</span>
           <div class="seg">
             <button class="active" id="btnBillModeGrouped">Koontirivit</button>
             <button id="btnBillModeDetailed">Yksittäiset</button>
@@ -591,17 +623,50 @@
             <option value="Laskutettu">Laskutetut</option>
             <option value="Kaikki">Kaikki</option>
           </select>
-          <button class="btn btn-primary btn-sm" id="btnPrintPdf">📄 Luo sähköinen PDF-erittely</button>
-          <button class="btn btn-success btn-sm" id="btnMarkBilled">✅ Merkitse laskutetuksi</button>
-          <button class="btn btn-outline btn-sm" id="btnCopyAllText">📋 Kopioi tekstinä</button>
+          <button class="btn btn-primary btn-sm" id="btnPrintPdf">📄 PDF-erittely (kaikki valitut)</button>
+          <button class="btn btn-success btn-sm" id="btnMarkBilled">✅ Merkitse valitut laskutetuksi</button>
+          <button class="btn btn-outline btn-sm" id="btnCopyAllText">📋 Kopioi kaikki tekstinä</button>
+        </div>
+        <div class="row" style="margin-top:8px;gap:6px;">
+          <button class="btn btn-outline btn-xs" id="btnExportBillCsv">⬇ Kaikki rivit CSV (asiakassarakkeella)</button>
+          <button class="btn btn-outline btn-xs" id="btnExportZervantClients">⬇ Zervant Asiakkaat CSV</button>
+          <button class="btn btn-outline btn-xs" id="btnExportZervantProducts">⬇ Zervant Tuotteet CSV</button>
         </div>
       </div>
 
+      <!-- Overall Totals -->
       <div class="summary-grid" id="billingSummaryCards"></div>
 
-      <!-- ALV Breakdown Table -->
-      <div class="card">
-        <div class="card-title"><span>📊 ALV-erittely kannoittain</span></div>
+      <!-- Per-Client Summary Overview Table -->
+      <div class="card" id="clientOverviewCard">
+        <div class="card-title">
+          <span>🏢 Asiakaskohtainen laskutuskoonti</span>
+          <span class="muted" id="clientOverviewCount"></span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Asiakas</th>
+                <th class="num">Tunnit</th>
+                <th class="num">Km</th>
+                <th class="num">Veroton (€)</th>
+                <th class="num">ALV (€)</th>
+                <th class="num">Yht. sis. ALV (€)</th>
+                <th>Toiminnot</th>
+              </tr>
+            </thead>
+            <tbody id="clientOverviewBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Per-Client Itemized Zervant Sections (Rows + ALV Breakdown per Client) -->
+      <div id="zervantClientSections"></div>
+
+      <!-- Grand Total ALV Breakdown (only shown when > 1 client or for overview) -->
+      <div class="card" id="grandVatCard">
+        <div class="card-title"><span>📊 Yhteinen ALV-erittely (kaikki valitut asiakkaat)</span></div>
         <div class="table-wrap">
           <table>
             <thead>
@@ -613,34 +678,6 @@
               </tr>
             </thead>
             <tbody id="vatBreakdownBody"></tbody>
-          </table>
-        </div>
-      </div>
-
-      <!-- Zervant Rows Table -->
-      <div class="card">
-        <div class="card-title">
-          <span>📋 Zervant-laskurivit (napauta kopioidaksesi)</span>
-          <div class="row" style="gap:6px;">
-            <button class="btn btn-outline btn-sm" id="btnExportBillCsv">⬇ Rivit CSV</button>
-            <button class="btn btn-outline btn-sm" id="btnExportZervantClients">⬇ Asiakkaat CSV</button>
-            <button class="btn btn-outline btn-sm" id="btnExportZervantProducts">⬇ Tuotteet CSV</button>
-          </div>
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Kuvaus</th>
-                <th class="num">Määrä</th>
-                <th>Yks.</th>
-                <th class="num">á-hinta (alv 0%)</th>
-                <th class="num">ALV %</th>
-                <th class="num">Yht. (alv 0%)</th>
-                <th>Kopioi</th>
-              </tr>
-            </thead>
-            <tbody id="zervantRowsBody"></tbody>
           </table>
         </div>
       </div>
@@ -842,8 +879,13 @@
         <span>⚙️ Asetukset &amp; Google Sheets -synkronointi</span>
         <button class="btn btn-outline btn-sm" onclick="closeModal('settingsModal')">✕</button>
       </div>
-      <div class="field"><label>Google Apps Script Web App URL</label><input type="url" id="sScriptUrl" placeholder="https://script.google.com/macros/s/.../exec" /></div>
-      <div class="field" style="margin-top:10px;"><label>API-avain (API_TOKEN)</label><input type="password" id="sApiToken" placeholder="Sama salasana kuin Code.gs:ssä" /></div>
+      <div class="field"><label>Google Apps Script Web App URL</label><input type="url" id="sScriptUrl" autocomplete="off" placeholder="https://script.google.com/macros/s/.../exec" /></div>
+      <div class="field" style="margin-top:10px;">
+        <label>API-avain (API_TOKEN)</label>
+        <div class="input-with-btn">
+          <input type="text" id="sApiToken" autocomplete="off" spellcheck="false" placeholder="Sama salasana kuin Koodi.gs:ssä (tai tyhjä)" />
+        </div>
+      </div>
       <div class="row" style="margin-top:10px;">
         <button class="btn btn-outline btn-sm" id="btnTestConn">🔌 Testaa yhteys</button>
         <button class="btn btn-success btn-sm" id="btnSyncNow">🔄 Synkronoi nyt</button>
@@ -945,6 +987,7 @@
     let state = loadState();
     let billingMode = 'grouped';
     let pendingImportTrips = [];
+    let billingGroupsCache = [];
     let timerInterval = null;
 
     function loadState() {
@@ -1196,8 +1239,7 @@
       const vat = round2(net * v / 100);
       const gross = round2(net + vat);
       document.getElementById('mPrevNet').textContent = fmtEur(net);
-      document.querySelector('#mVatPreview .v-lbl:nth-child(1)');
-      document.getElementById('mVatPreview').children[1].querySelector('.v-lbl').textContent = `ALV (${fmtNum(v, 1)} %)`;
+      document.getElementById('mPrevVatLbl').textContent = `ALV (${fmtNum(v, 1)} %)`;
       document.getElementById('mPrevVat').textContent = fmtEur(vat);
       document.getElementById('mPrevGross').textContent = fmtEur(gross);
     }
@@ -1602,7 +1644,6 @@
 
     function parseJsonTrips(data) {
       const out = [];
-      // Google Timeline semanticSegments (new Android export)
       if (Array.isArray(data.semanticSegments)) {
         data.semanticSegments.forEach(seg => {
           if (!seg.activity) return;
@@ -1623,7 +1664,6 @@
           });
         });
       }
-      // Google Timeline legacy timelineObjects
       if (Array.isArray(data.timelineObjects)) {
         data.timelineObjects.forEach(obj => {
           const seg = obj.activitySegment;
@@ -1643,7 +1683,6 @@
           });
         });
       }
-      // MyPeugeot JSON / .myc array
       const arr = Array.isArray(data) ? data : (Array.isArray(data.trips) ? data.trips : []);
       arr.forEach(item => {
         const km = round2(Number(item.distance || item.km || item.distanceKm || 0));
@@ -1711,7 +1750,7 @@
       toast(`Tuotu ${added} uutta ajoa ajopäiväkirjaan.`);
     });
 
-    // ===== LASKUTUS (ZERVANT) =====
+    // ===== LASKUTUS (ZERVANT – ASIAKASKOHTAISESTI ERITELTYNÄ) =====
     document.getElementById('btnBillModeGrouped').addEventListener('click', () => {
       billingMode = 'grouped';
       document.getElementById('btnBillModeGrouped').classList.add('active');
@@ -1740,9 +1779,26 @@
       });
     }
 
+    function computeVatBreakdown(entries) {
+      const vatMap = {};
+      entries.forEach(e => {
+        const rate = Number(e.vatRate || 0);
+        if (!vatMap[rate]) vatMap[rate] = { net: 0, gross: 0 };
+        vatMap[rate].net = round2(vatMap[rate].net + Number(e.netTotal || 0));
+        vatMap[rate].gross = round2(vatMap[rate].gross + Number(e.grossTotal || 0));
+      });
+      return Object.keys(vatMap).map(Number).sort((a, b) => b - a).map(rate => {
+        const net = vatMap[rate].net;
+        const gross = vatMap[rate].gross;
+        return { rate, net, vat: round2(gross - net), gross };
+      });
+    }
+
     function buildZervantRows(entries) {
       if (billingMode === 'detailed') {
-        return entries.map(e => ({
+        const sorted = entries.slice().sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || String(a.startTime || '').localeCompare(String(b.startTime || '')));
+        return sorted.map(e => ({
+          client: e.client,
           desc: `${e.date} ${e.product}${e.note ? ' – ' + e.note : ''}`,
           qty: Number(e.qty || 0),
           unit: e.unit || 'h',
@@ -1757,6 +1813,7 @@
         const key = `${e.product}|${e.unit}|${e.unitPrice}|${e.vatRate}`;
         if (!map.has(key)) {
           map.set(key, {
+            client: e.client,
             desc: e.product, qty: 0, unit: e.unit || 'h',
             unitPrice: Number(e.unitPrice || 0), vatRate: Number(e.vatRate || 0),
             netTotal: 0, grossTotal: 0, notes: []
@@ -1769,24 +1826,51 @@
         if (e.note && !g.notes.includes(e.note)) g.notes.push(e.note);
       });
       return Array.from(map.values()).map(g => ({
+        client: g.client,
         desc: g.notes.length ? `${g.desc} (${g.notes.slice(0, 3).join(', ')})` : g.desc,
         qty: g.qty, unit: g.unit, unitPrice: g.unitPrice, vatRate: g.vatRate,
         netTotal: g.netTotal, grossTotal: g.grossTotal
       }));
     }
 
+    function buildClientBillingGroups(entries) {
+      const byClient = new Map();
+      entries.forEach(e => {
+        const cName = String(e.client || 'Nimetön asiakas').trim() || 'Nimetön asiakas';
+        if (!byClient.has(cName)) byClient.set(cName, []);
+        byClient.get(cName).push(e);
+      });
+      return Array.from(byClient.keys()).sort((a, b) => a.localeCompare(b, 'fi')).map(clientName => {
+        const list = byClient.get(clientName);
+        const rows = buildZervantRows(list);
+        const vatBreakdown = computeVatBreakdown(list);
+        const totNet = round2(list.reduce((s, e) => s + Number(e.netTotal || 0), 0));
+        const totGross = round2(list.reduce((s, e) => s + Number(e.grossTotal || 0), 0));
+        const totVat = round2(totGross - totNet);
+        const totHours = round2(list.filter(e => e.unit === 'h').reduce((s, e) => s + Number(e.qty || 0), 0));
+        const totKm = round2(list.filter(e => e.unit === 'km').reduce((s, e) => s + Number(e.qty || 0), 0));
+        const unbilledCount = list.filter(e => e.status === 'Laskuttamaton').length;
+        const clientObj = state.clients.find(c => c.name.toLowerCase() === clientName.toLowerCase()) || {};
+        return {
+          clientName, clientObj, entries: list, rows, vatBreakdown,
+          totNet, totVat, totGross, totHours, totKm, unbilledCount
+        };
+      });
+    }
+
     function renderBilling() {
       const sel = document.getElementById('bClient');
       const prevVal = sel.value;
-      const clientNames = Array.from(new Set([...state.clients.map(c => c.name), ...state.entries.map(e => e.client)])).filter(Boolean).sort();
-      sel.innerHTML = '<option value="">Kaikki asiakkaat</option>' + clientNames.map(name => {
+      const clientNames = Array.from(new Set([...state.clients.map(c => c.name), ...state.entries.map(e => e.client)])).filter(Boolean).sort((a, b) => a.localeCompare(b, 'fi'));
+      sel.innerHTML = '<option value="">Kaikki asiakkaat (eriteltynä)</option>' + clientNames.map(name => {
         const cnt = state.entries.filter(e => e.client === name && e.status === 'Laskuttamaton').length;
         return `<option value="${esc(name)}">${esc(name)}${cnt ? ` (${cnt} laskuttamatonta)` : ''}</option>`;
       }).join('');
       if (clientNames.includes(prevVal)) sel.value = prevVal;
 
       const entries = getFilteredBillingEntries();
-      const rows = buildZervantRows(entries);
+      const groups = buildClientBillingGroups(entries);
+      billingGroupsCache = groups;
 
       const totNet = round2(entries.reduce((s, e) => s + Number(e.netTotal || 0), 0));
       const totGross = round2(entries.reduce((s, e) => s + Number(e.grossTotal || 0), 0));
@@ -1794,111 +1878,255 @@
       const totHours = round2(entries.filter(e => e.unit === 'h').reduce((s, e) => s + Number(e.qty || 0), 0));
 
       document.getElementById('billingSummaryCards').innerHTML = `
-        <div class="stat-box"><div class="lbl">Työtunnit</div><div class="val">${fmtNum(totHours, 2)} h</div></div>
+        <div class="stat-box"><div class="lbl">Asiakkaita / Tunnit</div><div class="val">${groups.length} kpl · ${fmtNum(totHours, 2)} h</div></div>
         <div class="stat-box"><div class="lbl">Veroton yhteensä</div><div class="val">${fmtEur(totNet)}</div></div>
         <div class="stat-box"><div class="lbl">ALV yhteensä</div><div class="val">${fmtEur(totVat)}</div></div>
         <div class="stat-box"><div class="lbl">Yhteensä sis. ALV</div><div class="val" style="color:var(--success);">${fmtEur(totGross)}</div></div>`;
 
-      // VAT Breakdown by Rate
-      const vatMap = {};
-      entries.forEach(e => {
-        const rate = Number(e.vatRate || 0);
-        if (!vatMap[rate]) vatMap[rate] = { net: 0, gross: 0 };
-        vatMap[rate].net = round2(vatMap[rate].net + Number(e.netTotal || 0));
-        vatMap[rate].gross = round2(vatMap[rate].gross + Number(e.grossTotal || 0));
-      });
-      const rates = Object.keys(vatMap).map(Number).sort((a, b) => b - a);
-      document.getElementById('vatBreakdownBody').innerHTML = rates.length ? rates.map(r => {
-        const net = vatMap[r].net, gross = vatMap[r].gross, vat = round2(gross - net);
-        return `<tr><td>ALV ${fmtNum(r, 1)} %</td><td class="num">${fmtEur(net)}</td><td class="num">${fmtEur(vat)}</td><td class="num"><strong>${fmtEur(gross)}</strong></td></tr>`;
-      }).join('') + `<tr><td><strong>Yhteensä</strong></td><td class="num"><strong>${fmtEur(totNet)}</strong></td><td class="num"><strong>${fmtEur(totVat)}</strong></td><td class="num"><strong>${fmtEur(totGross)}</strong></td></tr>`
-      : '<tr><td colspan="4" class="muted">Ei laskutettavia rivejä valitulla suodatuksella.</td></tr>';
-
-      // Zervant rows
-      document.getElementById('zervantRowsBody').innerHTML = rows.length ? rows.map((r, i) => `
+      // 1. Asiakaskohtainen laskutuskoonti -taulukko
+      document.getElementById('clientOverviewCount').textContent = `${groups.length} asiakasta`;
+      document.getElementById('clientOverviewBody').innerHTML = groups.length ? groups.map((g, gi) => `
         <tr>
-          <td>${esc(r.desc)}</td>
-          <td class="num">${fmtNum(r.qty, 2)}</td>
-          <td>${esc(r.unit)}</td>
-          <td class="num">${fmtNum(r.unitPrice, 2)}</td>
-          <td class="num">${fmtNum(r.vatRate, 1)} %</td>
-          <td class="num"><strong>${fmtEur(r.netTotal)}</strong></td>
-          <td><button class="btn btn-outline btn-sm" onclick="copyZervantLine(${i})">📋</button></td>
-        </tr>`).join('') : '<tr><td colspan="7" class="muted">Ei rivejä.</td></tr>';
-      window._currentZervantRows = rows;
+          <td>
+            <strong>${esc(g.clientName)}</strong>
+            <div class="muted">${g.entries.length} riviä${g.unbilledCount ? ` · ${g.unbilledCount} laskuttamatonta` : ''}</div>
+          </td>
+          <td class="num">${fmtNum(g.totHours, 2)} h</td>
+          <td class="num">${g.totKm ? fmtNum(g.totKm, 1) + ' km' : '–'}</td>
+          <td class="num">${fmtEur(g.totNet)}</td>
+          <td class="num">${fmtEur(g.totVat)}</td>
+          <td class="num"><strong>${fmtEur(g.totGross)}</strong></td>
+          <td>
+            <div class="row" style="gap:4px;flex-wrap:nowrap;">
+              <button class="btn btn-outline btn-xs" onclick="scrollToBillingClient(${gi})" title="Näytä asiakkaan erittely">⬇</button>
+              <button class="btn btn-primary btn-xs" onclick="printClientGroup(${gi})" title="Sähköinen PDF-erittely tälle asiakkaalle">📄 PDF</button>
+              <button class="btn btn-outline btn-xs" onclick="copyClientGroupText(${gi})" title="Kopioi asiakkaan rivit">📋</button>
+              ${g.unbilledCount ? `<button class="btn btn-success btn-xs" onclick="markClientGroupBilled(${gi})" title="Merkitse asiakkaan rivit laskutetuksi">✅</button>` : ''}
+            </div>
+          </td>
+        </tr>`).join('') + (groups.length > 1 ? `
+        <tr>
+          <td><strong>YHTEENSÄ (${groups.length} asiakasta)</strong></td>
+          <td class="num"><strong>${fmtNum(totHours, 2)} h</strong></td>
+          <td class="num"><strong>${fmtNum(groups.reduce((s,g)=>s+g.totKm,0), 1)} km</strong></td>
+          <td class="num"><strong>${fmtEur(totNet)}</strong></td>
+          <td class="num"><strong>${fmtEur(totVat)}</strong></td>
+          <td class="num"><strong>${fmtEur(totGross)}</strong></td>
+          <td></td>
+        </tr>` : '')
+      : '<tr><td colspan="7" class="muted">Ei laskutettavia kirjauksia valitulla suodatuksella.</td></tr>';
+
+      // 2. Asiakaskohtaiset Zervant-erittelykortit
+      const sectionsEl = document.getElementById('zervantClientSections');
+      if (!groups.length) {
+        sectionsEl.innerHTML = '<div class="card muted" style="text-align:center;padding:24px;">Ei näytettäviä asiakaskohtaisia laskurivejä valitulla aikavälillä tai suodatuksella.</div>';
+      } else {
+        sectionsEl.innerHTML = groups.map((g, gi) => {
+          const rowsHtml = g.rows.map((r, ri) => `
+            <tr>
+              <td>${esc(r.desc)}</td>
+              <td class="num">${fmtNum(r.qty, 2)}</td>
+              <td>${esc(r.unit)}</td>
+              <td class="num">${fmtNum(r.unitPrice, 2)}</td>
+              <td class="num">${fmtNum(r.vatRate, 1)} %</td>
+              <td class="num"><strong>${fmtEur(r.netTotal)}</strong></td>
+              <td><button class="btn btn-outline btn-xs" onclick="copyZervantGroupLine(${gi}, ${ri})" title="Kopioi rivi">📋</button></td>
+            </tr>`).join('');
+
+          const vatHtml = g.vatBreakdown.map(v => `
+            <tr>
+              <td>ALV ${fmtNum(v.rate, 1)} %</td>
+              <td class="num">${fmtEur(v.net)}</td>
+              <td class="num">${fmtEur(v.vat)}</td>
+              <td class="num"><strong>${fmtEur(v.gross)}</strong></td>
+            </tr>`).join('');
+
+          return `
+            <div class="bill-client-card" id="bill-client-sec-${gi}">
+              <div class="bill-client-header">
+                <div>
+                  <div style="font-size:17px;font-weight:800;">🏢 ${esc(g.clientName)}</div>
+                  <div class="muted">
+                    ${g.clientObj.businessId ? `Y-tunnus: ${esc(g.clientObj.businessId)} · ` : ''}
+                    ${g.clientObj.address ? `${esc(g.clientObj.address)} · ` : ''}
+                    ${g.entries.length} kirjausta${g.totHours ? ` · ${fmtNum(g.totHours, 2)} h` : ''}${g.totKm ? ` · ${fmtNum(g.totKm, 1)} km` : ''}
+                  </div>
+                </div>
+                <div class="row" style="gap:6px;">
+                  <button class="btn btn-primary btn-xs" onclick="printClientGroup(${gi})">📄 PDF</button>
+                  <button class="btn btn-outline btn-xs" onclick="copyClientGroupText(${gi})">📋 Kopioi</button>
+                  <button class="btn btn-outline btn-xs" onclick="exportClientGroupCsv(${gi})">⬇ CSV</button>
+                  ${g.unbilledCount ? `<button class="btn btn-success btn-xs" onclick="markClientGroupBilled(${gi})">✅ Laskutettu (${g.unbilledCount})</button>` : '<span class="pill pill-success">Laskutettu</span>'}
+                </div>
+              </div>
+              <div class="bill-client-body">
+                <div class="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Kuvaus</th>
+                        <th class="num">Määrä</th>
+                        <th>Yks.</th>
+                        <th class="num">á-hinta (alv 0%)</th>
+                        <th class="num">ALV %</th>
+                        <th class="num">Yht. (alv 0%)</th>
+                        <th>Kopioi</th>
+                      </tr>
+                    </thead>
+                    <tbody>${rowsHtml}</tbody>
+                  </table>
+                </div>
+                <div class="bill-client-vat-box">
+                  <div style="font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;margin-bottom:6px;">ALV-erittely – ${esc(g.clientName)}</div>
+                  <div class="table-wrap">
+                    <table>
+                      <thead>
+                        <tr><th>ALV-kanta</th><th class="num">Veroton (€)</th><th class="num">ALV (€)</th><th class="num">Yhteensä sis. ALV (€)</th></tr>
+                      </thead>
+                      <tbody>
+                        ${vatHtml}
+                        <tr>
+                          <td><strong>Asiakas yhteensä</strong></td>
+                          <td class="num"><strong>${fmtEur(g.totNet)}</strong></td>
+                          <td class="num"><strong>${fmtEur(g.totVat)}</strong></td>
+                          <td class="num"><strong style="color:var(--success);">${fmtEur(g.totGross)}</strong></td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </div>`;
+        }).join('');
+      }
+
+      // 3. Grand Total ALV Breakdown (näytetään erityisesti kun asiakkaita > 1)
+      const grandVatCard = document.getElementById('grandVatCard');
+      grandVatCard.style.display = groups.length > 1 ? 'block' : 'none';
+      const grandVat = computeVatBreakdown(entries);
+      document.getElementById('vatBreakdownBody').innerHTML = grandVat.length ? grandVat.map(v => `
+        <tr><td>ALV ${fmtNum(v.rate, 1)} %</td><td class="num">${fmtEur(v.net)}</td><td class="num">${fmtEur(v.vat)}</td><td class="num"><strong>${fmtEur(v.gross)}</strong></td></tr>`).join('')
+        + `<tr><td><strong>Kaikki yhteensä</strong></td><td class="num"><strong>${fmtEur(totNet)}</strong></td><td class="num"><strong>${fmtEur(totVat)}</strong></td><td class="num"><strong>${fmtEur(totGross)}</strong></td></tr>`
+        : '<tr><td colspan="4" class="muted">Ei laskutettavia rivejä.</td></tr>';
     }
 
-    window.copyZervantLine = function(idx) {
-      const r = (window._currentZervantRows || [])[idx];
-      if (!r) return;
+    window.scrollToBillingClient = function(gi) {
+      const el = document.getElementById('bill-client-sec-' + gi);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+
+    window.copyZervantGroupLine = function(gi, ri) {
+      const g = billingGroupsCache[gi];
+      if (!g || !g.rows[ri]) return;
+      const r = g.rows[ri];
       const txt = `${r.desc}\t${fmtNum(r.qty, 2)}\t${r.unit}\t${fmtNum(r.unitPrice, 2)}\t${fmtNum(r.vatRate, 1)}%`;
-      navigator.clipboard.writeText(txt).then(() => toast('Rivi kopioitu leikepöydälle!'));
+      navigator.clipboard.writeText(txt).then(() => toast(`Kopioitu (${g.clientName}): ${r.desc}`));
+    };
+
+    function formatClientGroupAsText(g) {
+      const lines = [
+        `=== ASIAKAS: ${g.clientName}${g.clientObj.businessId ? ' (' + g.clientObj.businessId + ')' : ''} ===`,
+        ...g.rows.map(r => `- ${r.desc} | ${fmtNum(r.qty, 2)} ${r.unit} × ${fmtEur(r.unitPrice)} (ALV ${fmtNum(r.vatRate, 1)} %) = ${fmtEur(r.netTotal)}`),
+        `Veroton: ${fmtEur(g.totNet)} | ALV: ${fmtEur(g.totVat)} | Yhteensä sis. ALV: ${fmtEur(g.totGross)}`
+      ];
+      return lines.join('\n');
+    }
+
+    window.copyClientGroupText = function(gi) {
+      const g = billingGroupsCache[gi];
+      if (!g) return;
+      navigator.clipboard.writeText(formatClientGroupAsText(g)).then(() => toast(`Asiakkaan ${g.clientName} laskutiedot kopioitu!`));
     };
 
     document.getElementById('btnCopyAllText').addEventListener('click', () => {
-      const rows = window._currentZervantRows || [];
-      if (!rows.length) { toast('Ei kopioitavia rivejä.', 'err'); return; }
-      const lines = rows.map(r => `${r.desc} | ${fmtNum(r.qty, 2)} ${r.unit} × ${fmtEur(r.unitPrice)} (ALV ${fmtNum(r.vatRate, 1)} %) = ${fmtEur(r.netTotal)}`);
-      navigator.clipboard.writeText(lines.join('\n')).then(() => toast('Koko yhteenveto kopioitu!'));
+      if (!billingGroupsCache.length) { toast('Ei kopioitavia rivejä.', 'err'); return; }
+      const txt = billingGroupsCache.map(formatClientGroupAsText).join('\n\n');
+      navigator.clipboard.writeText(txt).then(() => toast(`Kopioitu ${billingGroupsCache.length} asiakkaan erittelyt!`));
     });
+
+    window.markClientGroupBilled = function(gi) {
+      const g = billingGroupsCache[gi];
+      if (!g) return;
+      const unbilled = g.entries.filter(e => e.status === 'Laskuttamaton');
+      if (!unbilled.length) { toast('Ei laskuttamattomia rivejä tällä asiakkaalla.', 'info'); return; }
+      const inv = prompt(`Merkitään asiakkaan ${g.clientName} ${unbilled.length} riviä laskutetuksi.\nZervant-laskunumero (valinnainen):`, '');
+      if (inv === null) return;
+      unbilled.forEach(e => { e.status = 'Laskutettu'; if (inv.trim()) e.invoiceNo = inv.trim(); });
+      saveState(); renderAll();
+      toast(`${g.clientName}: ${unbilled.length} riviä merkitty laskutetuksi!`);
+    };
 
     document.getElementById('btnMarkBilled').addEventListener('click', () => {
       const entries = getFilteredBillingEntries().filter(e => e.status === 'Laskuttamaton');
       if (!entries.length) { toast('Ei laskuttamattomia rivejä valittuna.', 'err'); return; }
-      const inv = prompt(`Merkitään ${entries.length} riviä laskutetuksi. Zervant-laskunumero (valinnainen):`, '');
+      const inv = prompt(`Merkitään kaikki valitut ${entries.length} riviä laskutetuksi. Zervant-laskunumero (valinnainen):`, '');
       if (inv === null) return;
       entries.forEach(e => { e.status = 'Laskutettu'; if (inv.trim()) e.invoiceNo = inv.trim(); });
       saveState(); renderAll();
       toast(`${entries.length} riviä merkitty laskutetuksi!`);
     });
 
-    document.getElementById('btnPrintPdf').addEventListener('click', () => {
-      const entries = getFilteredBillingEntries();
-      if (!entries.length) { toast('Ei rivejä PDF-erittelyyn.', 'err'); return; }
-      const clientName = document.getElementById('bClient').value || 'Useita asiakkaita';
-      const clientObj = state.clients.find(c => c.name === clientName) || {};
+    function buildClientPdfPageHtml(g) {
       const from = document.getElementById('bFrom').value || '-';
       const to = document.getElementById('bTo').value || '-';
-      const totNet = round2(entries.reduce((s, e) => s + Number(e.netTotal || 0), 0));
-      const totGross = round2(entries.reduce((s, e) => s + Number(e.grossTotal || 0), 0));
-      const totVat = round2(totGross - totNet);
-
-      const vatMap = {};
-      entries.forEach(e => {
-        const r = Number(e.vatRate || 0);
-        if (!vatMap[r]) vatMap[r] = { net: 0, gross: 0 };
-        vatMap[r].net = round2(vatMap[r].net + Number(e.netTotal || 0));
-        vatMap[r].gross = round2(vatMap[r].gross + Number(e.grossTotal || 0));
-      });
-
-      document.getElementById('printArea').innerHTML = `
-        <div class="p-head">
-          <div>
-            <h1>Tunti- ja kustannuserittely</h1>
-            <div><strong>${esc(state.settings.companyName || 'Työajanseuranta')}</strong>${state.settings.companyBusinessId ? ' · Y-tunnus: ' + esc(state.settings.companyBusinessId) : ''}</div>
-            <div>Päiväys: ${todayISO()} · Aikaväli: ${esc(from)} – ${esc(to)}</div>
+      const sortedEntries = g.entries.slice().sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || String(a.startTime || '').localeCompare(String(b.startTime || '')));
+      return `
+        <div class="print-page">
+          <div class="p-head">
+            <div>
+              <h1>Tunti- ja kustannuserittely</h1>
+              <div><strong>${esc(state.settings.companyName || 'Työajanseuranta')}</strong>${state.settings.companyBusinessId ? ' · Y-tunnus: ' + esc(state.settings.companyBusinessId) : ''}</div>
+              <div>Päiväys: ${todayISO()} · Aikaväli: ${esc(from)} – ${esc(to)}</div>
+            </div>
+            <div style="text-align:right;">
+              <div><strong>Asiakas:</strong> ${esc(g.clientName)}</div>
+              ${g.clientObj.businessId ? `<div>Y-tunnus: ${esc(g.clientObj.businessId)}</div>` : ''}
+              ${g.clientObj.address ? `<div>${esc(g.clientObj.address)}</div>` : ''}
+              ${g.clientObj.email ? `<div>${esc(g.clientObj.email)}</div>` : ''}
+            </div>
           </div>
-          <div style="text-align:right;">
-            <div><strong>Asiakas:</strong> ${esc(clientName)}</div>
-            ${clientObj.businessId ? `<div>Y-tunnus: ${esc(clientObj.businessId)}</div>` : ''}
-            ${clientObj.address ? `<div>${esc(clientObj.address)}</div>` : ''}
-          </div>
-        </div>
-        <h2>Yksityiskohtainen erittely</h2>
-        <table>
-          <thead><tr><th>Päivä</th><th>Klo</th><th>Tuote / Työlaji</th><th>Selite</th><th style="text-align:right;">Määrä</th><th style="text-align:right;">á-hinta 0%</th><th style="text-align:right;">ALV %</th><th style="text-align:right;">Yht. alv 0%</th></tr></thead>
-          <tbody>
-            ${entries.map(e => `<tr><td>${esc(e.date)}</td><td>${esc(e.startTime || '')}${e.endTime ? '–' + esc(e.endTime) : ''}</td><td>${esc(e.product)}</td><td>${esc(e.note || '')}</td><td style="text-align:right;">${fmtNum(e.qty, 2)} ${esc(e.unit)}</td><td style="text-align:right;">${fmtEur(e.unitPrice)}</td><td style="text-align:right;">${fmtNum(e.vatRate, 1)} %</td><td style="text-align:right;">${fmtEur(e.netTotal)}</td></tr>`).join('')}
-          </tbody>
-        </table>
-        <h2>ALV-erittely ja yhteenveto</h2>
-        <table>
-          <thead><tr><th>ALV-kanta</th><th style="text-align:right;">Veroton (€)</th><th style="text-align:right;">ALV (€)</th><th style="text-align:right;">Yhteensä sis. ALV (€)</th></tr></thead>
-          <tbody>
-            ${Object.keys(vatMap).map(Number).sort((a,b)=>b-a).map(r => `<tr><td>ALV ${fmtNum(r,1)} %</td><td style="text-align:right;">${fmtEur(vatMap[r].net)}</td><td style="text-align:right;">${fmtEur(round2(vatMap[r].gross - vatMap[r].net))}</td><td style="text-align:right;">${fmtEur(vatMap[r].gross)}</td></tr>`).join('')}
-            <tr><td><strong>YHTEENSÄ</strong></td><td style="text-align:right;"><strong>${fmtEur(totNet)}</strong></td><td style="text-align:right;"><strong>${fmtEur(totVat)}</strong></td><td style="text-align:right;"><strong>${fmtEur(totGross)}</strong></td></tr>
-          </tbody>
-        </table>`;
+
+          <h2>Koonti laskuriveittäin (${esc(g.clientName)})</h2>
+          <table>
+            <thead>
+              <tr><th>Kuvaus</th><th style="text-align:right;">Määrä</th><th>Yks.</th><th style="text-align:right;">á-hinta 0%</th><th style="text-align:right;">ALV %</th><th style="text-align:right;">Yht. alv 0%</th></tr>
+            </thead>
+            <tbody>
+              ${g.rows.map(r => `<tr><td>${esc(r.desc)}</td><td style="text-align:right;">${fmtNum(r.qty, 2)}</td><td>${esc(r.unit)}</td><td style="text-align:right;">${fmtEur(r.unitPrice)}</td><td style="text-align:right;">${fmtNum(r.vatRate, 1)} %</td><td style="text-align:right;">${fmtEur(r.netTotal)}</td></tr>`).join('')}
+            </tbody>
+          </table>
+
+          <h2>Yksityiskohtainen päiväerittely</h2>
+          <table>
+            <thead>
+              <tr><th>Päivä</th><th>Klo</th><th>Tuote / Työlaji</th><th>Selite</th><th style="text-align:right;">Määrä</th><th style="text-align:right;">á-hinta 0%</th><th style="text-align:right;">ALV %</th><th style="text-align:right;">Yht. alv 0%</th></tr>
+            </thead>
+            <tbody>
+              ${sortedEntries.map(e => `<tr><td>${esc(e.date)}</td><td>${esc(e.startTime || '')}${e.endTime ? '–' + esc(e.endTime) : ''}</td><td>${esc(e.product)}</td><td>${esc(e.note || '')}</td><td style="text-align:right;">${fmtNum(e.qty, 2)} ${esc(e.unit)}</td><td style="text-align:right;">${fmtEur(e.unitPrice)}</td><td style="text-align:right;">${fmtNum(e.vatRate, 1)} %</td><td style="text-align:right;">${fmtEur(e.netTotal)}</td></tr>`).join('')}
+            </tbody>
+          </table>
+
+          <h2>ALV-erittely ja yhteenveto – ${esc(g.clientName)}</h2>
+          <table>
+            <thead><tr><th>ALV-kanta</th><th style="text-align:right;">Veroton (€)</th><th style="text-align:right;">ALV (€)</th><th style="text-align:right;">Yhteensä sis. ALV (€)</th></tr></thead>
+            <tbody>
+              ${g.vatBreakdown.map(v => `<tr><td>ALV ${fmtNum(v.rate, 1)} %</td><td style="text-align:right;">${fmtEur(v.net)}</td><td style="text-align:right;">${fmtEur(v.vat)}</td><td style="text-align:right;">${fmtEur(v.gross)}</td></tr>`).join('')}
+              <tr><td><strong>YHTEENSÄ</strong></td><td style="text-align:right;"><strong>${fmtEur(g.totNet)}</strong></td><td style="text-align:right;"><strong>${fmtEur(g.totVat)}</strong></td><td style="text-align:right;"><strong>${fmtEur(g.totGross)}</strong></td></tr>
+            </tbody>
+          </table>
+        </div>`;
+    }
+
+    window.printClientGroup = function(gi) {
+      const g = billingGroupsCache[gi];
+      if (!g) return;
+      document.getElementById('printArea').innerHTML = buildClientPdfPageHtml(g);
+      window.print();
+    };
+
+    document.getElementById('btnPrintPdf').addEventListener('click', () => {
+      if (!billingGroupsCache.length) { toast('Ei rivejä PDF-erittelyyn.', 'err'); return; }
+      document.getElementById('printArea').innerHTML = billingGroupsCache.map(buildClientPdfPageHtml).join('');
       window.print();
     });
 
@@ -1910,25 +2138,45 @@
       a.download = filename;
       a.click();
     }
+    function csvCell(v) { return `"${String(v == null ? '' : v).replace(/"/g, '""')}"`; }
+
+    window.exportClientGroupCsv = function(gi) {
+      const g = billingGroupsCache[gi];
+      if (!g) return;
+      const lines = ['Asiakas;Kuvaus;Määrä;Yksikkö;Hinta_alv0;ALV_prosentti;Yhteensa_alv0;ALV_euroa;Yhteensa_sis_ALV'];
+      g.rows.forEach(r => {
+        const vatEur = round2(r.grossTotal - r.netTotal);
+        lines.push([g.clientName, r.desc, r.qty, r.unit, r.unitPrice, r.vatRate, r.netTotal, vatEur, r.grossTotal].map(csvCell).join(';'));
+      });
+      const safeName = g.clientName.replace(/[^a-zA-Z0-9äöåÄÖÅ_-]+/g, '_');
+      downloadFile(`laskutus_${safeName}_${todayISO()}.csv`, lines.join('\n'));
+    };
+
     document.getElementById('btnExportBillCsv').addEventListener('click', () => {
-      const rows = window._currentZervantRows || [];
-      const csv = ['Kuvaus;Määrä;Yksikkö;Hinta_alv0;ALV_prosentti;Yhteensa_alv0;Yhteensa_sis_ALV']
-        .concat(rows.map(r => [r.desc, r.qty, r.unit, r.unitPrice, r.vatRate, r.netTotal, r.grossTotal].map(v => `"${String(v).replace(/"/g, '""')}"`).join(';'))).join('\n');
-      downloadFile(`laskutusrivit_${todayISO()}.csv`, csv);
+      if (!billingGroupsCache.length) { toast('Ei vietäviä rivejä.', 'err'); return; }
+      const lines = ['Asiakas;Kuvaus;Määrä;Yksikkö;Hinta_alv0;ALV_prosentti;Yhteensa_alv0;ALV_euroa;Yhteensa_sis_ALV'];
+      billingGroupsCache.forEach(g => {
+        g.rows.forEach(r => {
+          const vatEur = round2(r.grossTotal - r.netTotal);
+          lines.push([g.clientName, r.desc, r.qty, r.unit, r.unitPrice, r.vatRate, r.netTotal, vatEur, r.grossTotal].map(csvCell).join(';'));
+        });
+      });
+      downloadFile(`laskutusrivit_asiakkaittain_${todayISO()}.csv`, lines.join('\n'));
     });
+
     document.getElementById('btnExportZervantClients').addEventListener('click', () => {
       const csv = ['Nimi;Y-tunnus;Osoite;Sähköposti;Muistiinpanot']
-        .concat(state.clients.map(c => [c.name, c.businessId, c.address, c.email, c.notes].map(v => `"${String(v||'').replace(/"/g, '""')}"`).join(';'))).join('\n');
+        .concat(state.clients.map(c => [c.name, c.businessId, c.address, c.email, c.notes].map(csvCell).join(';'))).join('\n');
       downloadFile(`zervant_asiakkaat_${todayISO()}.csv`, csv);
     });
     document.getElementById('btnExportZervantProducts').addEventListener('click', () => {
       const csv = ['Nimi;Yksikkö;Hinta_alv0;ALV_prosentti']
-        .concat(state.products.map(p => [p.name, p.unit, p.price, p.vatRate].map(v => `"${String(v||'').replace(/"/g, '""')}"`).join(';'))).join('\n');
+        .concat(state.products.map(p => [p.name, p.unit, p.price, p.vatRate].map(csvCell).join(';'))).join('\n');
       downloadFile(`zervant_tuotteet_${todayISO()}.csv`, csv);
     });
     document.getElementById('btnExportTripsCsv').addEventListener('click', () => {
       const csv = ['Päivä;Alku;Loppu;Lähtöosoite;Kohdeosoite;Km;Mittari_alku;Mittari_loppu;Tyyppi;Asiakas;Selite;Lähde;Laskutustila']
-        .concat(state.trips.map(t => [t.date, t.startTime, t.endTime, t.origin, t.destination, t.km, t.odoStart, t.odoEnd, t.type, t.client, t.note, t.source, t.billingStatus].map(v => `"${String(v||'').replace(/"/g, '""')}"`).join(';'))).join('\n');
+        .concat(state.trips.map(t => [t.date, t.startTime, t.endTime, t.origin, t.destination, t.km, t.odoStart, t.odoEnd, t.type, t.client, t.note, t.source, t.billingStatus].map(csvCell).join(';'))).join('\n');
       downloadFile(`ajopaivakirja_${todayISO()}.csv`, csv);
     });
 
