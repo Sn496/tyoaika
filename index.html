@@ -61,6 +61,7 @@
     }
     button, input, select, textarea { font: inherit; color: inherit; }
     button { cursor: pointer; border: none; background: none; }
+    button:disabled { opacity: 0.35; cursor: not-allowed; }
 
     /* Header */
     .topbar {
@@ -208,6 +209,103 @@
       background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.4);
     }
 
+    /* Product Picker Combo Input */
+    .picker-combo {
+      display: flex; align-items: stretch; gap: 4px; width: 100%;
+    }
+    .picker-combo input { flex: 1; min-width: 0; }
+    .picker-arrow-btn {
+      min-width: 44px; min-height: 44px; border-radius: 10px;
+      background: var(--accent-soft); border: 1px solid var(--accent);
+      color: var(--accent); font-size: 18px; font-weight: 800;
+      display: grid; place-items: center; flex-shrink: 0;
+    }
+    .timer-hero .picker-arrow-btn {
+      background: rgba(245, 158, 11, 0.22); border-color: #f59e0b; color: #fde68a;
+    }
+    .picker-clear-btn {
+      min-width: 34px; min-height: 44px; border-radius: 10px;
+      background: var(--surface-2); border: 1px solid var(--border);
+      color: var(--muted); font-size: 14px; font-weight: 700;
+      display: grid; place-items: center; flex-shrink: 0;
+    }
+    .timer-hero .picker-clear-btn {
+      background: rgba(15,23,42,0.55); border-color: #475569; color: #cbd5e1;
+    }
+
+    /* Category Menu Accordion (Used in Picker & Product Registry) */
+    .quick-chips {
+      display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px;
+    }
+    .quick-chip {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 7px 11px; border-radius: 999px;
+      background: var(--surface-2); border: 1px solid var(--border);
+      color: var(--text); font-size: 13px; font-weight: 600;
+      min-height: 36px;
+    }
+    .quick-chip.selected {
+      background: var(--accent-soft); border-color: var(--accent); color: var(--accent);
+    }
+    .quick-chip .cnt {
+      font-size: 11px; font-weight: 700; color: var(--muted);
+      background: var(--surface); padding: 1px 6px; border-radius: 999px;
+    }
+    .cat-section {
+      border: 1px solid var(--border); border-radius: 12px;
+      overflow: hidden; margin-bottom: 10px;
+      background: var(--surface);
+    }
+    .cat-header {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 11px 12px;
+      background: var(--surface-2);
+      user-select: none;
+    }
+    .cat-header-main {
+      display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0;
+      cursor: pointer; text-align: left; font-weight: 700; font-size: 15px;
+      min-height: 32px;
+    }
+    .cat-chevron {
+      font-size: 14px; color: var(--accent); width: 16px; display: inline-block; flex-shrink: 0;
+    }
+    .cat-body {
+      border-top: 1px solid var(--border);
+      padding: 6px;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .cat-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 10px 11px; border-radius: 10px;
+      border: 1px solid var(--border); background: var(--surface-2);
+    }
+    .cat-item.clickable { cursor: pointer; }
+    .cat-item.clickable:active { opacity: 0.78; }
+    .cat-item.selected {
+      border-color: var(--accent); background: var(--accent-soft);
+    }
+    .cat-item-main { flex: 1; min-width: 0; text-align: left; }
+    .order-btns {
+      display: inline-flex; gap: 4px; flex-shrink: 0; align-items: center;
+    }
+    .order-btn {
+      width: 34px; height: 34px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--surface);
+      color: var(--text); font-size: 12px; font-weight: 800;
+      display: grid; place-items: center;
+    }
+    .usage-badge {
+      display: inline-flex; align-items: center; gap: 3px;
+      padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 700;
+      background: var(--info-soft); color: var(--info);
+    }
+    .auto-hint {
+      font-size: 12px; color: var(--muted);
+      background: var(--surface-2); border: 1px dashed var(--border);
+      border-radius: 9px; padding: 7px 10px; margin-bottom: 10px;
+    }
+
     /* ALV Preview Box */
     .vat-preview {
       display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
@@ -260,11 +358,6 @@
       background: var(--surface-2);
       border: 1px solid var(--border);
     }
-    .bill-client-totals {
-      display: flex; flex-wrap: wrap; gap: 14px; align-items: center; justify-content: flex-end;
-      margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border);
-      font-size: 14px;
-    }
 
     /* Tables */
     .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
@@ -276,18 +369,20 @@
     /* Modal */
     .modal-backdrop {
       position: fixed; inset: 0; z-index: 60;
-      background: rgba(15, 23, 42, 0.7);
+      background: rgba(15, 23, 42, 0.72);
       display: none; align-items: flex-end; justify-content: center;
-      padding: 12px;
+      padding: 10px;
     }
     .modal-backdrop.open { display: flex; }
-    @media (min-width: 640px) { .modal-backdrop { align-items: center; } }
+    @media (min-width: 640px) { .modal-backdrop { align-items: center; padding: 16px; } }
     .modal {
       width: 100%; max-width: 620px; max-height: 90vh; overflow-y: auto;
       background: var(--surface); border-radius: 16px;
-      border: 1px solid var(--border); padding: 18px;
+      border: 1px solid var(--border); padding: 16px;
       box-shadow: 0 20px 50px rgba(0,0,0,0.4);
     }
+    #productPickerModal { z-index: 70; }
+    #productModal { z-index: 75; }
 
     /* Toast */
     .toast-wrap {
@@ -314,7 +409,7 @@
     .stat-box .lbl { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; }
     .stat-box .val { font-size: 20px; font-weight: 800; margin-top: 4px; }
 
-    .seg { display: inline-flex; background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 3px; }
+    .seg { display: inline-flex; background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 3px; flex-wrap: wrap; }
     .seg button { padding: 7px 12px; border-radius: 8px; font-size: 13px; font-weight: 700; color: var(--muted); }
     .seg button.active { background: var(--accent); color: #fff; }
 
@@ -375,7 +470,11 @@
               </div>
               <div class="field">
                 <label>Työlaji / Tuote</label>
-                <input type="text" id="tProduct" list="productList" value="Normaali työ" autocomplete="off" />
+                <div class="picker-combo">
+                  <input type="text" id="tProduct" placeholder="Kirjoita tai avaa nuolesta" autocomplete="off" />
+                  <button type="button" class="picker-clear-btn" id="btnClearTimerProduct" title="Tyhjennä kenttä">✕</button>
+                  <button type="button" class="picker-arrow-btn" id="btnOpenTimerProductPicker" title="Avaa kategoriavalikko">▾</button>
+                </div>
               </div>
             </div>
             <div class="field" style="margin-top:10px;">
@@ -664,7 +763,7 @@
       <!-- Per-Client Itemized Zervant Sections (Rows + ALV Breakdown per Client) -->
       <div id="zervantClientSections"></div>
 
-      <!-- Grand Total ALV Breakdown (only shown when > 1 client or for overview) -->
+      <!-- Grand Total ALV Breakdown -->
       <div class="card" id="grandVatCard">
         <div class="card-title"><span>📊 Yhteinen ALV-erittely (kaikki valitut asiakkaat)</span></div>
         <div class="table-wrap">
@@ -683,23 +782,30 @@
       </div>
     </section>
 
-    <!-- ==================== 4. TUOTTEET ==================== -->
+    <!-- ==================== 4. TUOTTEET & KATEGORIAVALIKOT ==================== -->
     <section class="view" id="view-tuotteet">
       <div class="card">
         <div class="card-title">
           <span>🏷️ Tuote- ja lisärekisteri</span>
-          <button class="btn btn-accent btn-sm" id="btnNewProduct">＋ Lisää tuote</button>
+          <div class="row" style="gap:6px;">
+            <button class="btn btn-outline btn-sm" id="btnNewCategory">＋ Kategoria</button>
+            <button class="btn btn-accent btn-sm" id="btnNewProduct">＋ Lisää tuote</button>
+          </div>
         </div>
+        <div class="row-between" style="margin-bottom:10px;">
+          <div class="seg" id="regSortModeSeg">
+            <button type="button" data-mode="manual">✋ Oma järjestys</button>
+            <button type="button" data-mode="auto">🔥 Eniten käytetyt (auto)</button>
+          </div>
+          <div class="row" style="gap:6px;">
+            <button type="button" class="btn btn-outline btn-xs" id="btnRegExpandAll">Avaa kaikki</button>
+            <button type="button" class="btn btn-outline btn-xs" id="btnRegCollapseAll">Sulje kaikki</button>
+          </div>
+        </div>
+        <div id="regSortHint" class="auto-hint"></div>
         <div class="form-grid cols-2" style="margin-bottom:12px;">
-          <input type="text" id="prodSearch" placeholder="Hae tuotetta..." />
-          <select id="prodCatFilter">
-            <option value="">Kaikki kategoriat</option>
-            <option value="Työ">Työ</option>
-            <option value="Matka">Matka</option>
-            <option value="Lisä">Lisä</option>
-            <option value="Tarvike">Tarvike</option>
-            <option value="Korvaus">Korvaus</option>
-          </select>
+          <input type="text" id="prodSearch" placeholder="Hae tuotetta tai kategoriaa..." />
+          <select id="prodCatFilter"></select>
         </div>
         <div id="productsList"></div>
       </div>
@@ -729,9 +835,39 @@
 
   <!-- Datalists -->
   <datalist id="clientList"></datalist>
-  <datalist id="productList"></datalist>
 
   <!-- ==================== MODALS ==================== -->
+  <!-- Category / Product Picker Modal -->
+  <div class="modal-backdrop" id="productPickerModal">
+    <div class="modal">
+      <div class="card-title">
+        <span>🏷️ Valitse työlaji / tuote</span>
+        <div class="row" style="gap:6px;">
+          <button type="button" class="btn btn-outline btn-xs" id="btnTogglePickerOrganize">⚙ Järjestä</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="closeModal('productPickerModal')">✕</button>
+        </div>
+      </div>
+      <input type="text" id="pickerSearch" placeholder="Hae työlajia tai kategoriaa..." autocomplete="off" style="margin-bottom:10px;" />
+      <div class="row-between" style="margin-bottom:10px;">
+        <div class="seg" id="pickerSortModeSeg">
+          <button type="button" data-mode="manual">✋ Oma järjestys</button>
+          <button type="button" data-mode="auto">🔥 Eniten käytetyt</button>
+        </div>
+        <button type="button" class="btn btn-outline btn-xs" id="btnPickerToggleAll">Avaa kaikki</button>
+      </div>
+      <div id="pickerOrganizeHint" class="auto-hint" style="display:none;"></div>
+      <div id="pickerQuickSection" style="display:none;">
+        <div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;margin-bottom:6px;">⭐ Viimeksi &amp; eniten käytetyt</div>
+        <div class="quick-chips" id="pickerQuickChips"></div>
+      </div>
+      <div id="pickerCategoriesList"></div>
+      <div class="row" style="margin-top:12px;">
+        <button type="button" class="btn btn-outline btn-sm" style="flex:1;" id="btnPickerNewCategory">＋ Uusi kategoria</button>
+        <button type="button" class="btn btn-accent btn-sm" style="flex:1;" id="btnPickerNewProduct">＋ Uusi työlaji / tuote</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Manual / Edit Entry Modal -->
   <div class="modal-backdrop" id="entryModal">
     <div class="modal">
@@ -745,7 +881,13 @@
         <div class="field"><label>Asiakas</label><input type="text" id="eClient" list="clientList" autocomplete="off" /></div>
       </div>
       <div class="form-grid cols-2" style="margin-top:10px;">
-        <div class="field"><label>Tuote / Työlaji</label><input type="text" id="eProduct" list="productList" autocomplete="off" /></div>
+        <div class="field">
+          <label>Tuote / Työlaji</label>
+          <div class="picker-combo">
+            <input type="text" id="eProduct" placeholder="Kirjoita tai avaa nuolesta" autocomplete="off" />
+            <button type="button" class="picker-arrow-btn" id="btnOpenEntryProductPicker" title="Avaa kategoriavalikko">▾</button>
+          </div>
+        </div>
         <div class="field"><label>Tila</label>
           <select id="eStatus">
             <option value="Laskuttamaton">Laskuttamaton</option>
@@ -796,15 +938,7 @@
       <input type="hidden" id="pOrigName" />
       <div class="form-grid cols-2">
         <div class="field"><label>Tuotteen nimi</label><input type="text" id="pName" placeholder="Esim. Huoltotyö, Anturi..." /></div>
-        <div class="field"><label>Kategoria</label>
-          <select id="pCategory">
-            <option value="Työ">Työ</option>
-            <option value="Matka">Matka</option>
-            <option value="Lisä">Lisä</option>
-            <option value="Tarvike">Tarvike</option>
-            <option value="Korvaus">Korvaus</option>
-          </select>
-        </div>
+        <div class="field"><label>Kategoria</label><select id="pCategory"></select></div>
       </div>
       <div class="form-grid cols-3" style="margin-top:10px;">
         <div class="field"><label>Yksikkö</label><input type="text" id="pUnit" value="kpl" placeholder="h, km, kpl, erä, vrk" /></div>
@@ -924,6 +1058,7 @@
 
   <script>
     const STORAGE_KEY = 'tyoaika_pro_v2';
+    const DEFAULT_CATEGORIES = ['Työ', 'Matka', 'Lisä', 'Tarvike', 'Korvaus'];
 
     const DEFAULT_PRODUCTS = [
       { name: 'Normaali työ', category: 'Työ', unit: 'h', price: 68, vatRate: 25.5, useClientRate: true },
@@ -979,7 +1114,12 @@
         activeTimer: null,
         settings: {
           scriptUrl: '', apiToken: '', roundingMin: 15,
-          homeAddress: 'Kauhajoki', companyName: '', companyBusinessId: '', darkMode: true
+          homeAddress: 'Kauhajoki', companyName: '', companyBusinessId: '', darkMode: true,
+          menuSortMode: 'manual',
+          categoryOrder: DEFAULT_CATEGORIES.slice(),
+          productOrder: {},
+          lastUsedProduct: '',
+          productLastUsedAt: {}
         }
       };
     }
@@ -990,14 +1130,35 @@
     let billingGroupsCache = [];
     let timerInterval = null;
 
+    // Product picker & registry state
+    let pickerTargetInputId = 'tProduct';
+    let pickerClientInputId = 'tClient';
+    let pickerOrganizeMode = false;
+    let expandedPickerCats = new Set();
+    let expandedRegCats = new Set(DEFAULT_CATEGORIES);
+    let selectIntoPickerAfterCreate = false;
+
     function loadState() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (!raw) return defaultState();
         const parsed = JSON.parse(raw);
         const def = defaultState();
+        const mergedSettings = Object.assign(def.settings, parsed.settings || {});
+        if (!Array.isArray(mergedSettings.categoryOrder) || !mergedSettings.categoryOrder.length) {
+          mergedSettings.categoryOrder = DEFAULT_CATEGORIES.slice();
+        }
+        if (!mergedSettings.productOrder || typeof mergedSettings.productOrder !== 'object') {
+          mergedSettings.productOrder = {};
+        }
+        if (!mergedSettings.productLastUsedAt || typeof mergedSettings.productLastUsedAt !== 'object') {
+          mergedSettings.productLastUsedAt = {};
+        }
+        if (mergedSettings.menuSortMode !== 'auto' && mergedSettings.menuSortMode !== 'manual') {
+          mergedSettings.menuSortMode = 'manual';
+        }
         return Object.assign(def, parsed, {
-          settings: Object.assign(def.settings, parsed.settings || {}),
+          settings: mergedSettings,
           deletedEntryIds: parsed.deletedEntryIds || [],
           deletedTripIds: parsed.deletedTripIds || []
         });
@@ -1021,6 +1182,270 @@
 
     function openModal(id) { document.getElementById(id).classList.add('open'); }
     function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+    // ===== CATEGORY & PRODUCT ORDERING + USAGE ANALYTICS =====
+    function prodCat(p) {
+      return String((p && p.category) || 'Muu').trim() || 'Muu';
+    }
+
+    function getAllCategories() {
+      const seen = new Set();
+      const out = [];
+      (state.settings.categoryOrder || []).forEach(c => {
+        const clean = String(c || '').trim();
+        if (clean && !seen.has(clean.toLowerCase())) {
+          seen.add(clean.toLowerCase());
+          out.push(clean);
+        }
+      });
+      state.products.forEach(p => {
+        const c = prodCat(p);
+        if (!seen.has(c.toLowerCase())) {
+          seen.add(c.toLowerCase());
+          out.push(c);
+        }
+      });
+      return out;
+    }
+
+    function getProductUsageStats() {
+      const counts = {};
+      const lastAt = {};
+      const catCounts = {};
+      const catLastAt = {};
+
+      // Entry-based counts (synced across phone & tablet via Kirjaukset)
+      state.entries.forEach(e => {
+        const name = String(e.product || '').trim();
+        if (!name) return;
+        const key = name.toLowerCase();
+        counts[key] = (counts[key] || 0) + 1;
+        const dtStr = String(e.date || '2000-01-01') + 'T' + String(e.startTime || '00:00');
+        const ts = Date.parse(dtStr) || 0;
+        if (ts > (lastAt[key] || 0)) lastAt[key] = ts;
+      });
+
+      // Local selection timestamps (so even newly picked items rise in tie-breaks)
+      const localMap = state.settings.productLastUsedAt || {};
+      Object.keys(localMap).forEach(k => {
+        const key = k.toLowerCase();
+        const ts = Number(localMap[k]) || 0;
+        if (ts > (lastAt[key] || 0)) lastAt[key] = ts;
+      });
+
+      state.products.forEach(p => {
+        const c = prodCat(p);
+        const key = p.name.toLowerCase();
+        catCounts[c] = (catCounts[c] || 0) + (counts[key] || 0);
+        if ((lastAt[key] || 0) > (catLastAt[c] || 0)) catLastAt[c] = lastAt[key] || 0;
+      });
+
+      return { counts, lastAt, catCounts, catLastAt };
+    }
+
+    function getSortedCategories() {
+      const cats = getAllCategories();
+      if (state.settings.menuSortMode !== 'auto') return cats;
+      const stats = getProductUsageStats();
+      const manualIdx = new Map(cats.map((c, i) => [c, i]));
+      return cats.slice().sort((a, b) => {
+        const cd = (stats.catCounts[b] || 0) - (stats.catCounts[a] || 0);
+        if (cd !== 0) return cd;
+        const td = (stats.catLastAt[b] || 0) - (stats.catLastAt[a] || 0);
+        if (td !== 0) return td;
+        return manualIdx.get(a) - manualIdx.get(b);
+      });
+    }
+
+    function getSortedProductsInCategory(catName) {
+      const items = state.products.filter(p => prodCat(p).toLowerCase() === String(catName || '').toLowerCase());
+      const orderArr = (state.settings.productOrder && state.settings.productOrder[catName]) || [];
+      const orderIdx = new Map(orderArr.map((n, i) => [String(n).toLowerCase(), i]));
+      const fallbackIdx = new Map(items.map((p, i) => [p.name.toLowerCase(), i]));
+
+      const manualCompare = (a, b) => {
+        const ia = orderIdx.has(a.name.toLowerCase()) ? orderIdx.get(a.name.toLowerCase()) : (10000 + fallbackIdx.get(a.name.toLowerCase()));
+        const ib = orderIdx.has(b.name.toLowerCase()) ? orderIdx.get(b.name.toLowerCase()) : (10000 + fallbackIdx.get(b.name.toLowerCase()));
+        return ia - ib;
+      };
+
+      if (state.settings.menuSortMode !== 'auto') {
+        return items.slice().sort(manualCompare);
+      }
+      const stats = getProductUsageStats();
+      return items.slice().sort((a, b) => {
+        const ka = a.name.toLowerCase(), kb = b.name.toLowerCase();
+        const cd = (stats.counts[kb] || 0) - (stats.counts[ka] || 0);
+        if (cd !== 0) return cd;
+        const td = (stats.lastAt[kb] || 0) - (stats.lastAt[ka] || 0);
+        if (td !== 0) return td;
+        return manualCompare(a, b);
+      });
+    }
+
+    function snapshotCurrentOrderToManual() {
+      const sortedCats = getSortedCategories();
+      const newProdOrder = Object.assign({}, state.settings.productOrder || {});
+      sortedCats.forEach(c => {
+        newProdOrder[c] = getSortedProductsInCategory(c).map(p => p.name);
+      });
+      state.settings.categoryOrder = sortedCats;
+      state.settings.productOrder = newProdOrder;
+      state.settings.menuSortMode = 'manual';
+    }
+
+    function moveCategory(catName, dir) {
+      if (state.settings.menuSortMode === 'auto') {
+        snapshotCurrentOrderToManual();
+        toast('Vaihdettu omaan järjestykseen.', 'info');
+      }
+      const cats = getAllCategories();
+      const idx = cats.indexOf(catName);
+      const target = idx + dir;
+      if (idx < 0 || target < 0 || target >= cats.length) return;
+      const tmp = cats[idx];
+      cats[idx] = cats[target];
+      cats[target] = tmp;
+      state.settings.categoryOrder = cats;
+      saveState();
+      renderProducts();
+      renderProductPicker();
+    }
+
+    function moveProductInCategory(catName, prodName, dir) {
+      if (state.settings.menuSortMode === 'auto') {
+        snapshotCurrentOrderToManual();
+        toast('Vaihdettu omaan järjestykseen.', 'info');
+      }
+      const ordered = getSortedProductsInCategory(catName).map(p => p.name);
+      const idx = ordered.indexOf(prodName);
+      const target = idx + dir;
+      if (idx < 0 || target < 0 || target >= ordered.length) return;
+      const tmp = ordered[idx];
+      ordered[idx] = ordered[target];
+      ordered[target] = tmp;
+      state.settings.productOrder[catName] = ordered;
+      saveState();
+      renderProducts();
+      renderProductPicker();
+    }
+
+    function setMenuSortMode(mode) {
+      state.settings.menuSortMode = mode === 'auto' ? 'auto' : 'manual';
+      saveState();
+      renderProducts();
+      renderProductPicker();
+      toast(mode === 'auto' ? 'Valikot järjestetään eniten käytettyjen mukaan.' : 'Käytössä oma käsin säädettävä järjestys.', 'info');
+    }
+
+    function recordLastUsedProduct(name) {
+      const clean = String(name || '').trim();
+      if (!clean) return;
+      state.settings.lastUsedProduct = clean;
+      if (!state.settings.productLastUsedAt) state.settings.productLastUsedAt = {};
+      state.settings.productLastUsedAt[clean.toLowerCase()] = Date.now();
+    }
+
+    function getInitialTimerProduct() {
+      if (state.settings.lastUsedProduct && state.settings.lastUsedProduct.trim()) {
+        return state.settings.lastUsedProduct.trim();
+      }
+      const recent = state.entries.find(e => e.product && e.product !== 'Raaka-aineet ja tarvikkeet' && e.product !== 'Kilometrikorvaus');
+      if (recent) return recent.product;
+      const cats = getSortedCategories();
+      if (cats.length) {
+        const items = getSortedProductsInCategory(cats[0]);
+        if (items.length) return items[0].name;
+      }
+      return 'Normaali työ';
+    }
+
+    function promptAddCategory() {
+      const raw = prompt('Uuden kategorian nimi (esim. Automaatio, Asennus, Korjaus):', '');
+      if (raw === null) return;
+      const name = raw.trim();
+      if (!name) return;
+      const existing = getAllCategories();
+      if (existing.some(c => c.toLowerCase() === name.toLowerCase())) {
+        toast('Kategoria on jo olemassa.', 'info');
+        return;
+      }
+      state.settings.categoryOrder = existing.concat([name]);
+      expandedRegCats.add(name);
+      expandedPickerCats.add(name);
+      saveState();
+      refreshCategorySelects();
+      renderProducts();
+      renderProductPicker();
+      toast(`Kategoria lisätty: ${name}`);
+    }
+
+    function promptRenameCategory(oldName) {
+      const raw = prompt(`Uusi nimi kategorialle "${oldName}":`, oldName);
+      if (raw === null) return;
+      const newName = raw.trim();
+      if (!newName || newName === oldName) return;
+      const all = getAllCategories();
+      if (all.some(c => c.toLowerCase() === newName.toLowerCase() && c.toLowerCase() !== oldName.toLowerCase())) {
+        toast('Saman niminen kategoria on jo olemassa.', 'err');
+        return;
+      }
+      state.settings.categoryOrder = all.map(c => c === oldName ? newName : c);
+      if (state.settings.productOrder && state.settings.productOrder[oldName]) {
+        state.settings.productOrder[newName] = state.settings.productOrder[oldName];
+        delete state.settings.productOrder[oldName];
+      }
+      state.products.forEach(p => {
+        if (prodCat(p) === oldName) p.category = newName;
+      });
+      if (expandedRegCats.delete(oldName)) expandedRegCats.add(newName);
+      if (expandedPickerCats.delete(oldName)) expandedPickerCats.add(newName);
+      saveState();
+      refreshCategorySelects();
+      renderProducts();
+      renderProductPicker();
+      toast(`Kategoria nimetty uudelleen: ${newName}`);
+    }
+
+    function deleteCategory(catName) {
+      const items = state.products.filter(p => prodCat(p) === catName);
+      const others = getAllCategories().filter(c => c !== catName);
+      if (items.length) {
+        const fallback = others[0] || 'Muu';
+        if (!confirm(`Kategoriassa "${catName}" on ${items.length} tuotetta.\nSiirretäänkö ne kategoriaan "${fallback}" ja poistetaanko "${catName}"?`)) return;
+        items.forEach(p => { p.category = fallback; });
+        if (!others.length) state.settings.categoryOrder = [fallback];
+        else state.settings.categoryOrder = others;
+        state.settings.productOrder[fallback] = (state.settings.productOrder[fallback] || []).concat(items.map(i => i.name));
+      } else {
+        if (!confirm(`Poistetaanko tyhjä kategoria "${catName}"?`)) return;
+        state.settings.categoryOrder = others.length ? others : DEFAULT_CATEGORIES.slice();
+      }
+      delete state.settings.productOrder[catName];
+      expandedRegCats.delete(catName);
+      expandedPickerCats.delete(catName);
+      saveState();
+      refreshCategorySelects();
+      renderProducts();
+      renderProductPicker();
+      toast(`Kategoria "${catName}" poistettu.`, 'info');
+    }
+
+    function refreshCategorySelects() {
+      const cats = getAllCategories();
+      const filterSel = document.getElementById('prodCatFilter');
+      if (filterSel) {
+        const prev = filterSel.value;
+        filterSel.innerHTML = '<option value="">Kaikki kategoriat</option>' + cats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+        if (cats.includes(prev)) filterSel.value = prev;
+      }
+      const pCatSel = document.getElementById('pCategory');
+      if (pCatSel) {
+        const prev = pCatSel.value;
+        pCatSel.innerHTML = cats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+        if (cats.includes(prev)) pCatSel.value = prev;
+      }
+    }
 
     // ===== REGISTRY AUTO-ADD & PRICE RESOLUTION =====
     function ensureClientExists(name) {
@@ -1069,6 +1494,213 @@
       return round2(roundedMin / 60);
     }
 
+    // ===== CATEGORY / PRODUCT PICKER MODAL =====
+    function openProductPicker(targetInputId, clientInputId) {
+      pickerTargetInputId = targetInputId || 'tProduct';
+      pickerClientInputId = clientInputId || 'tClient';
+      pickerOrganizeMode = false;
+      document.getElementById('pickerSearch').value = '';
+      // Always show category menu cleanly collapsed first, regardless of current value in input
+      expandedPickerCats = new Set();
+      renderProductPicker();
+      openModal('productPickerModal');
+    }
+
+    function selectPickedProduct(prodName) {
+      const targetInp = document.getElementById(pickerTargetInputId);
+      if (targetInp) targetInp.value = prodName;
+      if (pickerTargetInputId === 'tProduct') {
+        recordLastUsedProduct(prodName);
+        if (state.activeTimer) {
+          state.activeTimer.product = prodName;
+        }
+        saveState();
+        updateTimerRateBadge();
+      } else if (pickerTargetInputId === 'eProduct') {
+        applyEntryProductDefaults();
+      }
+      closeModal('productPickerModal');
+    }
+
+    function renderProductPicker() {
+      const modal = document.getElementById('productPickerModal');
+      if (!modal) return;
+      const q = document.getElementById('pickerSearch').value.trim().toLowerCase();
+      const mode = state.settings.menuSortMode || 'manual';
+      const stats = getProductUsageStats();
+      const currentVal = (document.getElementById(pickerTargetInputId)?.value || '').trim().toLowerCase();
+      const activeClient = (document.getElementById(pickerClientInputId)?.value || '').trim();
+
+      // Update sort toggle buttons
+      document.querySelectorAll('#pickerSortModeSeg button').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.mode === mode);
+      });
+      const orgBtn = document.getElementById('btnTogglePickerOrganize');
+      orgBtn.classList.toggle('btn-accent', pickerOrganizeMode);
+      orgBtn.classList.toggle('btn-outline', !pickerOrganizeMode);
+      orgBtn.textContent = pickerOrganizeMode ? '✓ Valmis' : '⚙ Järjestä';
+
+      const orgHint = document.getElementById('pickerOrganizeHint');
+      if (pickerOrganizeMode) {
+        orgHint.style.display = 'block';
+        orgHint.textContent = mode === 'auto'
+          ? 'Automaattitila järjestää kategoriat ja tuotteet käyttömäärien mukaan. Painamalla ▲ / ▼ siirryt omaan järjestykseen nykyisestä näkymästä.'
+          : 'Siirrä kategorioita ja alavalikon tuotteita ▲ / ▼ -nuolilla. Tallentuu automaattisesti.';
+      } else {
+        orgHint.style.display = 'none';
+      }
+
+      // Quick strip: last used + most used (shown when search empty & not organizing)
+      const quickSection = document.getElementById('pickerQuickSection');
+      const quickChipsEl = document.getElementById('pickerQuickChips');
+      if (!q && !pickerOrganizeMode) {
+        const quickList = [];
+        const seen = new Set();
+        const addQuick = (name, isLast) => {
+          const clean = String(name || '').trim();
+          if (!clean || seen.has(clean.toLowerCase())) return;
+          seen.add(clean.toLowerCase());
+          quickList.push({ name: clean, isLast, count: stats.counts[clean.toLowerCase()] || 0 });
+        };
+        if (state.settings.lastUsedProduct) addQuick(state.settings.lastUsedProduct, true);
+        const byUsage = state.products.slice().sort((a, b) => {
+          const ka = a.name.toLowerCase(), kb = b.name.toLowerCase();
+          return ((stats.counts[kb] || 0) - (stats.counts[ka] || 0)) || ((stats.lastAt[kb] || 0) - (stats.lastAt[ka] || 0));
+        });
+        byUsage.forEach(p => { if (quickList.length < 6) addQuick(p.name, false); });
+
+        if (quickList.length) {
+          quickSection.style.display = 'block';
+          quickChipsEl.innerHTML = quickList.map(item => `
+            <button type="button" class="quick-chip ${item.name.toLowerCase() === currentVal ? 'selected' : ''}" data-pick-prod="${esc(item.name)}">
+              <span>${item.isLast ? '🕒 ' : ''}${esc(item.name)}</span>
+              ${item.count > 0 ? `<span class="cnt">${item.count}×</span>` : ''}
+            </button>`).join('');
+          quickChipsEl.querySelectorAll('[data-pick-prod]').forEach(btn => {
+            btn.addEventListener('click', () => selectPickedProduct(btn.dataset.pickProd));
+          });
+        } else {
+          quickSection.style.display = 'none';
+        }
+      } else {
+        quickSection.style.display = 'none';
+      }
+
+      // Build Category Accordion
+      const sortedCats = getSortedCategories();
+      const toggleAllBtn = document.getElementById('btnPickerToggleAll');
+      toggleAllBtn.textContent = expandedPickerCats.size >= sortedCats.length && sortedCats.length > 0 ? 'Sulje kaikki' : 'Avaa kaikki';
+
+      const htmlParts = [];
+      sortedCats.forEach((cat, ci) => {
+        const allItems = getSortedProductsInCategory(cat);
+        const catMatchesSearch = !q || cat.toLowerCase().includes(q);
+        const filteredItems = q
+          ? (catMatchesSearch ? allItems : allItems.filter(p => p.name.toLowerCase().includes(q)))
+          : allItems;
+
+        if (q && !filteredItems.length && !catMatchesSearch) return;
+
+        const isOpen = !!q || expandedPickerCats.has(cat);
+        const catUse = stats.catCounts[cat] || 0;
+
+        const itemsHtml = filteredItems.length ? filteredItems.map((p, pi) => {
+          const pr = resolvePricing(activeClient, p.name);
+          const uCnt = stats.counts[p.name.toLowerCase()] || 0;
+          const isSelected = p.name.toLowerCase() === currentVal;
+          return `
+            <div class="cat-item ${pickerOrganizeMode ? '' : 'clickable'} ${isSelected ? 'selected' : ''}" ${pickerOrganizeMode ? '' : `data-pick-prod="${esc(p.name)}"`}>
+              <div class="cat-item-main">
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  <strong>${esc(p.name)}</strong>
+                  ${isSelected ? '<span class="pill pill-accent" style="font-size:10px;padding:2px 7px;">Valittu</span>' : ''}
+                  ${uCnt > 0 ? `<span class="usage-badge">${uCnt}×</span>` : ''}
+                </div>
+                <div class="entry-meta">${fmtEur(pr.price)} / ${esc(pr.unit)} (alv 0 %) · ALV ${fmtNum(pr.vatRate, 1)} %</div>
+              </div>
+              ${pickerOrganizeMode ? `
+                <div class="order-btns">
+                  <button type="button" class="order-btn" data-pm-cat="${esc(cat)}" data-pm-prod="${esc(p.name)}" data-pm-dir="-1" ${pi === 0 ? 'disabled' : ''} title="Siirrä ylös">▲</button>
+                  <button type="button" class="order-btn" data-pm-cat="${esc(cat)}" data-pm-prod="${esc(p.name)}" data-pm-dir="1" ${pi === filteredItems.length - 1 ? 'disabled' : ''} title="Siirrä alas">▼</button>
+                </div>` : '<span style="color:var(--muted);font-weight:700;">›</span>'}
+            </div>`;
+        }).join('') : '<div class="muted" style="padding:8px;">Ei tuotteita tässä kategoriassa.</div>';
+
+        htmlParts.push(`
+          <div class="cat-section">
+            <div class="cat-header">
+              <button type="button" class="cat-header-main" data-toggle-pcat="${esc(cat)}">
+                <span class="cat-chevron">${isOpen ? '▾' : '▸'}</span>
+                <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(cat)}</span>
+                <span class="pill pill-muted" style="font-size:11px;padding:2px 7px;">${allItems.length}</span>
+                ${catUse > 0 ? `<span class="usage-badge">${catUse}×</span>` : ''}
+              </button>
+              ${pickerOrganizeMode ? `
+                <div class="order-btns">
+                  <button type="button" class="order-btn" data-cm-cat="${esc(cat)}" data-cm-dir="-1" ${ci === 0 ? 'disabled' : ''} title="Siirrä kategoria ylös">▲</button>
+                  <button type="button" class="order-btn" data-cm-cat="${esc(cat)}" data-cm-dir="1" ${ci === sortedCats.length - 1 ? 'disabled' : ''} title="Siirrä kategoria alas">▼</button>
+                </div>` : ''}
+            </div>
+            ${isOpen ? `<div class="cat-body">${itemsHtml}</div>` : ''}
+          </div>`);
+      });
+
+      const listEl = document.getElementById('pickerCategoriesList');
+      listEl.innerHTML = htmlParts.join('') || '<div class="muted" style="padding:14px;text-align:center;">Ei osumia haulla.</div>';
+
+      // Bind dynamic listeners (quote-safe)
+      listEl.querySelectorAll('[data-toggle-pcat]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const cat = btn.dataset.togglePcat;
+          if (expandedPickerCats.has(cat)) expandedPickerCats.delete(cat);
+          else expandedPickerCats.add(cat);
+          renderProductPicker();
+        });
+      });
+      listEl.querySelectorAll('[data-pick-prod]').forEach(el => {
+        el.addEventListener('click', () => selectPickedProduct(el.dataset.pickProd));
+      });
+      listEl.querySelectorAll('[data-cm-cat]').forEach(btn => {
+        btn.addEventListener('click', e => {
+          e.stopPropagation();
+          moveCategory(btn.dataset.cmCat, Number(btn.dataset.cmDir));
+        });
+      });
+      listEl.querySelectorAll('[data-pm-prod]').forEach(btn => {
+        btn.addEventListener('click', e => {
+          e.stopPropagation();
+          moveProductInCategory(btn.dataset.pmCat, btn.dataset.pmProd, Number(btn.dataset.pmDir));
+        });
+      });
+    }
+
+    document.getElementById('btnOpenTimerProductPicker').addEventListener('click', () => openProductPicker('tProduct', 'tClient'));
+    document.getElementById('btnOpenEntryProductPicker').addEventListener('click', () => openProductPicker('eProduct', 'eClient'));
+    document.getElementById('btnClearTimerProduct').addEventListener('click', () => {
+      document.getElementById('tProduct').value = '';
+      document.getElementById('tProduct').focus();
+      updateTimerRateBadge();
+    });
+    document.getElementById('pickerSearch').addEventListener('input', renderProductPicker);
+    document.getElementById('btnTogglePickerOrganize').addEventListener('click', () => {
+      pickerOrganizeMode = !pickerOrganizeMode;
+      renderProductPicker();
+    });
+    document.querySelectorAll('#pickerSortModeSeg button').forEach(btn => {
+      btn.addEventListener('click', () => setMenuSortMode(btn.dataset.mode));
+    });
+    document.getElementById('btnPickerToggleAll').addEventListener('click', () => {
+      const cats = getAllCategories();
+      if (expandedPickerCats.size >= cats.length) expandedPickerCats = new Set();
+      else expandedPickerCats = new Set(cats);
+      renderProductPicker();
+    });
+    document.getElementById('btnPickerNewCategory').addEventListener('click', promptAddCategory);
+    document.getElementById('btnPickerNewProduct').addEventListener('click', () => {
+      selectIntoPickerAfterCreate = true;
+      openProductModal(null);
+    });
+
     // ===== NAVIGATION & THEME =====
     function applyTheme() {
       document.documentElement.setAttribute('data-theme', state.settings.darkMode ? 'dark' : 'light');
@@ -1100,9 +1732,11 @@
     function startTimerFor(clientName, productName, note) {
       const cleanClient = String(clientName || '').trim();
       if (!cleanClient) { toast('Syötä tai valitse asiakas ensin.', 'err'); return false; }
-      const cleanProd = String(productName || 'Normaali työ').trim() || 'Normaali työ';
+      const fallbackProd = getInitialTimerProduct();
+      const cleanProd = String(productName || fallbackProd).trim() || fallbackProd;
       ensureClientExists(cleanClient);
       ensureProductExists(cleanProd);
+      recordLastUsedProduct(cleanProd);
       state.activeTimer = {
         id: 't-' + Date.now(),
         client: cleanClient,
@@ -1155,6 +1789,7 @@
         invoiceNo: ''
       };
       state.entries.unshift(entry);
+      recordLastUsedProduct(at.product);
       state.activeTimer = null;
       saveState();
       return entry;
@@ -1184,6 +1819,7 @@
       const entry = finishActiveTimer();
       if (entry) {
         document.getElementById('tNote').value = '';
+        document.getElementById('tProduct').value = entry.product;
         toast(`Tallennettu: ${entry.client} (${fmtNum(entry.qty, 2)} ${entry.unit})`);
         renderAll();
       }
@@ -1192,7 +1828,7 @@
     document.getElementById('btnSwitchClient').addEventListener('click', () => {
       const nextClient = document.getElementById('tNextClient').value.trim();
       if (!nextClient) { toast('Valitse tai kirjoita seuraava asiakas.', 'err'); return; }
-      const prod = document.getElementById('tProduct').value.trim() || 'Normaali työ';
+      const prod = document.getElementById('tProduct').value.trim() || getInitialTimerProduct();
       const closed = finishActiveTimer();
       document.getElementById('tNextClient').value = '';
       document.getElementById('tNote').value = '';
@@ -1317,7 +1953,7 @@
       document.getElementById('eId').value = entry ? entry.id : '';
       document.getElementById('eDate').value = entry ? entry.date : document.getElementById('logDate').value || todayISO();
       document.getElementById('eClient').value = entry ? entry.client : (state.activeTimer ? state.activeTimer.client : '');
-      document.getElementById('eProduct').value = entry ? entry.product : 'Normaali työ';
+      document.getElementById('eProduct').value = entry ? entry.product : getInitialTimerProduct();
       document.getElementById('eStatus').value = entry ? entry.status : 'Laskuttamaton';
       document.getElementById('eStart').value = entry ? entry.startTime : '';
       document.getElementById('eEnd').value = entry ? entry.endTime : '';
@@ -1340,6 +1976,10 @@
       if (!client || !product) { toast('Asiakas ja tuote ovat pakollisia.', 'err'); return; }
       ensureClientExists(client);
       ensureProductExists(product);
+      if (product !== 'Raaka-aineet ja tarvikkeet' && product !== 'Kilometrikorvaus') {
+        recordLastUsedProduct(product);
+        if (!state.activeTimer) document.getElementById('tProduct').value = product;
+      }
       const qty = Number(document.getElementById('eQty').value) || 0;
       const unitPrice = Number(document.getElementById('ePrice').value) || 0;
       const vatRate = Number(document.getElementById('eVat').value) || 0;
@@ -1883,7 +2523,6 @@
         <div class="stat-box"><div class="lbl">ALV yhteensä</div><div class="val">${fmtEur(totVat)}</div></div>
         <div class="stat-box"><div class="lbl">Yhteensä sis. ALV</div><div class="val" style="color:var(--success);">${fmtEur(totGross)}</div></div>`;
 
-      // 1. Asiakaskohtainen laskutuskoonti -taulukko
       document.getElementById('clientOverviewCount').textContent = `${groups.length} asiakasta`;
       document.getElementById('clientOverviewBody').innerHTML = groups.length ? groups.map((g, gi) => `
         <tr>
@@ -1916,7 +2555,6 @@
         </tr>` : '')
       : '<tr><td colspan="7" class="muted">Ei laskutettavia kirjauksia valitulla suodatuksella.</td></tr>';
 
-      // 2. Asiakaskohtaiset Zervant-erittelykortit
       const sectionsEl = document.getElementById('zervantClientSections');
       if (!groups.length) {
         sectionsEl.innerHTML = '<div class="card muted" style="text-align:center;padding:24px;">Ei näytettäviä asiakaskohtaisia laskurivejä valitulla aikavälillä tai suodatuksella.</div>';
@@ -2000,7 +2638,6 @@
         }).join('');
       }
 
-      // 3. Grand Total ALV Breakdown (näytetään erityisesti kun asiakkaita > 1)
       const grandVatCard = document.getElementById('grandVatCard');
       grandVatCard.style.display = groups.length > 1 ? 'block' : 'none';
       const grandVat = computeVatBreakdown(entries);
@@ -2180,7 +2817,7 @@
       downloadFile(`ajopaivakirja_${todayISO()}.csv`, csv);
     });
 
-    // ===== TUOTTEET (PRODUCTS LIBRARY) =====
+    // ===== TUOTTEET (PRODUCTS LIBRARY WITH CATEGORIES & REORDERING) =====
     function updateProdModalPreview() {
       const p = Number(document.getElementById('pPrice').value) || 0;
       const v = Number(document.getElementById('pVat').value) || 0;
@@ -2191,69 +2828,199 @@
     }
     ['pPrice', 'pVat'].forEach(id => document.getElementById(id).addEventListener('input', updateProdModalPreview));
 
-    function openProductModal(prod = null) {
+    function openProductModal(prod = null, presetCategory = '') {
+      refreshCategorySelects();
       document.getElementById('prodModalTitle').textContent = prod ? 'Muokkaa tuotetta' : 'Lisää uusi tuote';
       document.getElementById('pOrigName').value = prod ? prod.name : '';
       document.getElementById('pName').value = prod ? prod.name : '';
-      document.getElementById('pCategory').value = prod ? (prod.category || 'Tarvike') : 'Tarvike';
-      document.getElementById('pUnit').value = prod ? (prod.unit || 'kpl') : 'kpl';
-      document.getElementById('pPrice').value = prod ? prod.price : 0;
+      const cats = getAllCategories();
+      const targetCat = prod ? prodCat(prod) : (presetCategory && cats.includes(presetCategory) ? presetCategory : (cats[0] || 'Työ'));
+      document.getElementById('pCategory').value = targetCat;
+      document.getElementById('pUnit').value = prod ? (prod.unit || 'kpl') : 'h';
+      document.getElementById('pPrice').value = prod ? prod.price : 68;
       document.getElementById('pVat').value = prod ? String(prod.vatRate) : '25.5';
-      document.getElementById('pUseClientRate').checked = prod ? !!prod.useClientRate : false;
+      document.getElementById('pUseClientRate').checked = prod ? !!prod.useClientRate : true;
       updateProdModalPreview();
       openModal('productModal');
     }
-    document.getElementById('btnNewProduct').addEventListener('click', () => openProductModal(null));
+    document.getElementById('btnNewProduct').addEventListener('click', () => {
+      selectIntoPickerAfterCreate = false;
+      openProductModal(null);
+    });
+    document.getElementById('btnNewCategory').addEventListener('click', promptAddCategory);
+    document.getElementById('btnRegExpandAll').addEventListener('click', () => {
+      expandedRegCats = new Set(getAllCategories());
+      renderProducts();
+    });
+    document.getElementById('btnRegCollapseAll').addEventListener('click', () => {
+      expandedRegCats = new Set();
+      renderProducts();
+    });
+    document.querySelectorAll('#regSortModeSeg button').forEach(btn => {
+      btn.addEventListener('click', () => setMenuSortMode(btn.dataset.mode));
+    });
+
     document.getElementById('btnSaveProduct').addEventListener('click', () => {
       const name = document.getElementById('pName').value.trim();
       if (!name) { toast('Syötä tuotteen nimi.', 'err'); return; }
       const orig = document.getElementById('pOrigName').value;
+      const newCat = document.getElementById('pCategory').value || 'Työ';
       const obj = {
         name,
-        category: document.getElementById('pCategory').value,
+        category: newCat,
         unit: document.getElementById('pUnit').value.trim() || 'kpl',
         price: Number(document.getElementById('pPrice').value) || 0,
         vatRate: Number(document.getElementById('pVat').value) || 0,
         useClientRate: document.getElementById('pUseClientRate').checked
       };
       const idx = state.products.findIndex(p => p.name === (orig || name));
-      if (idx >= 0) state.products[idx] = obj; else state.products.push(obj);
+      if (idx >= 0) {
+        const oldCat = prodCat(state.products[idx]);
+        if (oldCat !== newCat && state.settings.productOrder[oldCat]) {
+          state.settings.productOrder[oldCat] = state.settings.productOrder[oldCat].filter(n => n !== orig);
+        }
+        state.products[idx] = obj;
+        if (state.settings.productOrder[newCat]) {
+          state.settings.productOrder[newCat] = state.settings.productOrder[newCat].map(n => n === orig ? name : n);
+        }
+      } else {
+        state.products.push(obj);
+      }
+      if (!state.settings.categoryOrder.includes(newCat)) state.settings.categoryOrder.push(newCat);
+      if (!state.settings.productOrder[newCat]) state.settings.productOrder[newCat] = [];
+      if (!state.settings.productOrder[newCat].includes(name)) state.settings.productOrder[newCat].push(name);
+      expandedRegCats.add(newCat);
+      expandedPickerCats.add(newCat);
       closeModal('productModal');
-      saveState(); renderAll();
+      saveState();
+      if (selectIntoPickerAfterCreate) {
+        selectIntoPickerAfterCreate = false;
+        selectPickedProduct(name);
+      }
+      renderAll();
       toast('Tuote tallennettu.');
     });
-    window.editProductByName = function(name) {
-      const p = state.products.find(x => x.name === name);
-      if (p) openProductModal(p);
-    };
-    window.deleteProductByName = function(name) {
+
+    function deleteProductByName(name) {
       if (!confirm(`Poistetaanko tuote "${name}"?`)) return;
+      const p = state.products.find(x => x.name === name);
+      if (p) {
+        const c = prodCat(p);
+        if (state.settings.productOrder[c]) {
+          state.settings.productOrder[c] = state.settings.productOrder[c].filter(n => n !== name);
+        }
+      }
       state.products = state.products.filter(x => x.name !== name);
       saveState(); renderAll();
       toast('Tuote poistettu.', 'info');
-    };
+    }
+
     function renderProducts() {
+      refreshCategorySelects();
       const q = document.getElementById('prodSearch').value.trim().toLowerCase();
-      const cat = document.getElementById('prodCatFilter').value;
-      const list = state.products.filter(p => {
-        if (cat && p.category !== cat) return false;
-        if (q && !p.name.toLowerCase().includes(q)) return false;
-        return true;
+      const catFilter = document.getElementById('prodCatFilter').value;
+      const mode = state.settings.menuSortMode || 'manual';
+      const stats = getProductUsageStats();
+
+      document.querySelectorAll('#regSortModeSeg button').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.mode === mode);
       });
-      document.getElementById('productsList').innerHTML = list.map(p => {
-        const gross = round2(Number(p.price || 0) * (1 + Number(p.vatRate || 0) / 100));
-        return `
-          <div class="entry-row" style="border:1px solid var(--border);border-radius:10px;margin-bottom:8px;background:var(--surface-2);">
-            <div>
-              <div><strong>${esc(p.name)}</strong> <span class="pill pill-muted">${esc(p.category || 'Muu')}</span></div>
-              <div class="entry-meta">${fmtEur(p.price)} / ${esc(p.unit)} (alv 0%) · ALV ${fmtNum(p.vatRate, 1)}% · sis. ALV ${fmtEur(gross)}${p.useClientRate ? ' · Asiakaskohtainen hinta' : ''}</div>
+      document.getElementById('regSortHint').textContent = mode === 'auto'
+        ? 'Automaattitila päällä: eniten kirjatut kategoriat ja tuotteet nousevat automaattisesti ylimmäksi myös etusivun nuolivalikossa. Painamalla ▲ / ▼ siirryt omaan järjestykseen.'
+        : 'Oma järjestys päällä: siirrä kategorioita ja tuotteita ▲ / ▼ -nuolilla. Sama järjestys näkyy etusivun Työlaji / Tuote -nuolivalikossa.';
+
+      const sortedCats = getSortedCategories().filter(c => !catFilter || c === catFilter);
+      const htmlParts = [];
+
+      sortedCats.forEach((cat, ci) => {
+        const allItems = getSortedProductsInCategory(cat);
+        const catMatches = !q || cat.toLowerCase().includes(q);
+        const visibleItems = q
+          ? (catMatches ? allItems : allItems.filter(p => p.name.toLowerCase().includes(q)))
+          : allItems;
+        if (q && !visibleItems.length && !catMatches) return;
+
+        const isOpen = !!q || !!catFilter || expandedRegCats.has(cat);
+        const catUse = stats.catCounts[cat] || 0;
+
+        const itemsHtml = visibleItems.length ? visibleItems.map((p, pi) => {
+          const gross = round2(Number(p.price || 0) * (1 + Number(p.vatRate || 0) / 100));
+          const uCnt = stats.counts[p.name.toLowerCase()] || 0;
+          return `
+            <div class="cat-item">
+              <div class="cat-item-main">
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  <strong>${esc(p.name)}</strong>
+                  ${uCnt > 0 ? `<span class="usage-badge">${uCnt}×</span>` : ''}
+                </div>
+                <div class="entry-meta">${fmtEur(p.price)} / ${esc(p.unit)} (alv 0%) · ALV ${fmtNum(p.vatRate, 1)}% · sis. ALV ${fmtEur(gross)}${p.useClientRate ? ' · Asiakaskohtainen hinta' : ''}</div>
+              </div>
+              <div class="order-btns">
+                ${!q ? `<button type="button" class="order-btn" data-rpm-cat="${esc(cat)}" data-rpm-prod="${esc(p.name)}" data-rpm-dir="-1" ${pi === 0 ? 'disabled' : ''} title="Siirrä ylös">▲</button>` : ''}
+                ${!q ? `<button type="button" class="order-btn" data-rpm-cat="${esc(cat)}" data-rpm-prod="${esc(p.name)}" data-rpm-dir="1" ${pi === visibleItems.length - 1 ? 'disabled' : ''} title="Siirrä alas">▼</button>` : ''}
+                <button type="button" class="order-btn" data-edit-prod="${esc(p.name)}" title="Muokkaa">✏️</button>
+                <button type="button" class="order-btn" data-del-prod="${esc(p.name)}" title="Poista">🗑</button>
+              </div>
+            </div>`;
+        }).join('') : '<div class="muted" style="padding:8px;">Ei tuotteita tässä kategoriassa.</div>';
+
+        htmlParts.push(`
+          <div class="cat-section">
+            <div class="cat-header">
+              <button type="button" class="cat-header-main" data-toggle-rcat="${esc(cat)}">
+                <span class="cat-chevron">${isOpen ? '▾' : '▸'}</span>
+                <span>${esc(cat)}</span>
+                <span class="pill pill-muted" style="font-size:11px;padding:2px 7px;">${allItems.length}</span>
+                ${catUse > 0 ? `<span class="usage-badge">${catUse}×</span>` : ''}
+              </button>
+              <div class="order-btns">
+                ${!catFilter && !q ? `<button type="button" class="order-btn" data-rcm-cat="${esc(cat)}" data-rcm-dir="-1" ${ci === 0 ? 'disabled' : ''} title="Siirrä kategoria ylös">▲</button>` : ''}
+                ${!catFilter && !q ? `<button type="button" class="order-btn" data-rcm-cat="${esc(cat)}" data-rcm-dir="1" ${ci === sortedCats.length - 1 ? 'disabled' : ''} title="Siirrä kategoria alas">▼</button>` : ''}
+                <button type="button" class="order-btn" data-add-in-cat="${esc(cat)}" title="Lisää tuote tähän kategoriaan">＋</button>
+                <button type="button" class="order-btn" data-ren-cat="${esc(cat)}" title="Nimeä kategoria uudelleen">✏️</button>
+                <button type="button" class="order-btn" data-del-cat="${esc(cat)}" title="Poista kategoria">🗑</button>
+              </div>
             </div>
-            <div class="row" style="gap:6px;">
-              <button class="btn btn-outline btn-sm" onclick="editProductByName('${esc(p.name)}')">✏️</button>
-              <button class="btn btn-outline btn-sm" onclick="deleteProductByName('${esc(p.name)}')">🗑</button>
-            </div>
-          </div>`;
-      }).join('') || '<div class="muted">Ei tuotteita.</div>';
+            ${isOpen ? `<div class="cat-body">${itemsHtml}</div>` : ''}
+          </div>`);
+      });
+
+      const listEl = document.getElementById('productsList');
+      listEl.innerHTML = htmlParts.join('') || '<div class="muted" style="padding:14px;text-align:center;">Ei tuotteita valitulla suodatuksella.</div>';
+
+      // Bind safe event listeners
+      listEl.querySelectorAll('[data-toggle-rcat]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const c = btn.dataset.toggleRcat;
+          if (expandedRegCats.has(c)) expandedRegCats.delete(c);
+          else expandedRegCats.add(c);
+          renderProducts();
+        });
+      });
+      listEl.querySelectorAll('[data-rcm-cat]').forEach(btn => {
+        btn.addEventListener('click', () => moveCategory(btn.dataset.rcmCat, Number(btn.dataset.rcmDir)));
+      });
+      listEl.querySelectorAll('[data-rpm-prod]').forEach(btn => {
+        btn.addEventListener('click', () => moveProductInCategory(btn.dataset.rpmCat, btn.dataset.rpmProd, Number(btn.dataset.rpmDir)));
+      });
+      listEl.querySelectorAll('[data-add-in-cat]').forEach(btn => {
+        btn.addEventListener('click', () => { selectIntoPickerAfterCreate = false; openProductModal(null, btn.dataset.addInCat); });
+      });
+      listEl.querySelectorAll('[data-ren-cat]').forEach(btn => {
+        btn.addEventListener('click', () => promptRenameCategory(btn.dataset.renCat));
+      });
+      listEl.querySelectorAll('[data-del-cat]').forEach(btn => {
+        btn.addEventListener('click', () => deleteCategory(btn.dataset.delCat));
+      });
+      listEl.querySelectorAll('[data-edit-prod]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const p = state.products.find(x => x.name === btn.dataset.editProd);
+          if (p) { selectIntoPickerAfterCreate = false; openProductModal(p); }
+        });
+      });
+      listEl.querySelectorAll('[data-del-prod]').forEach(btn => {
+        btn.addEventListener('click', () => deleteProductByName(btn.dataset.delProd));
+      });
     }
     document.getElementById('prodSearch').addEventListener('input', renderProducts);
     document.getElementById('prodCatFilter').addEventListener('change', renderProducts);
@@ -2291,30 +3058,36 @@
       saveState(); renderAll();
       toast('Asiakas tallennettu.');
     });
-    window.editClientByName = function(name) {
-      const c = state.clients.find(x => x.name === name);
-      if (c) openClientModal(c);
-    };
-    window.deleteClientByName = function(name) {
-      if (!confirm(`Poistetaanko asiakas "${name}"?`)) return;
-      state.clients = state.clients.filter(x => x.name !== name);
-      saveState(); renderAll();
-      toast('Asiakas poistettu.', 'info');
-    };
     function renderClients() {
       const q = document.getElementById('clientSearch').value.trim().toLowerCase();
       const list = state.clients.filter(c => !q || c.name.toLowerCase().includes(q) || (c.address || '').toLowerCase().includes(q));
-      document.getElementById('clientsList').innerHTML = list.map(c => `
+      const el = document.getElementById('clientsList');
+      el.innerHTML = list.map(c => `
         <div class="entry-row" style="border:1px solid var(--border);border-radius:10px;margin-bottom:8px;background:var(--surface-2);">
           <div>
             <div><strong>${esc(c.name)}</strong> ${c.businessId ? `<span class="muted">(${esc(c.businessId)})</span>` : ''}</div>
             <div class="entry-meta">${c.hourlyRate !== '' && c.hourlyRate != null ? fmtEur(c.hourlyRate) + '/h' : 'Oletushinta'} · ALV ${fmtNum(c.vatRate ?? 25.5, 1)}%${c.address ? ' · 📍 ' + esc(c.address) : ''}</div>
           </div>
           <div class="row" style="gap:6px;">
-            <button class="btn btn-outline btn-sm" onclick="editClientByName('${esc(c.name)}')">✏️</button>
-            <button class="btn btn-outline btn-sm" onclick="deleteClientByName('${esc(c.name)}')">🗑</button>
+            <button type="button" class="btn btn-outline btn-sm" data-edit-client="${esc(c.name)}">✏️</button>
+            <button type="button" class="btn btn-outline btn-sm" data-del-client="${esc(c.name)}">🗑</button>
           </div>
         </div>`).join('') || '<div class="muted">Ei asiakkaita.</div>';
+      el.querySelectorAll('[data-edit-client]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const c = state.clients.find(x => x.name === btn.dataset.editClient);
+          if (c) openClientModal(c);
+        });
+      });
+      el.querySelectorAll('[data-del-client]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const name = btn.dataset.delClient;
+          if (!confirm(`Poistetaanko asiakas "${name}"?`)) return;
+          state.clients = state.clients.filter(x => x.name !== name);
+          saveState(); renderAll();
+          toast('Asiakas poistettu.', 'info');
+        });
+      });
     }
     document.getElementById('clientSearch').addEventListener('input', renderClients);
 
@@ -2363,6 +3136,8 @@
         if (Array.isArray(res.trips)) state.trips = res.trips;
         state.deletedEntryIds = [];
         state.deletedTripIds = [];
+        // Keep new categories discovered from Sheets
+        state.settings.categoryOrder = getAllCategories();
         saveState(); renderAll();
         updateSyncBadge('ok');
         toast('Synkronoitu Google Sheetsin kanssa!');
@@ -2418,8 +3193,11 @@
       const f = ev.target.files[0]; if (!f) return;
       try {
         const parsed = JSON.parse(await f.text());
-        state = Object.assign(defaultState(), parsed);
-        saveState(); applyTheme(); renderAll();
+        const def = defaultState();
+        state = Object.assign(def, parsed, { settings: Object.assign(def.settings, parsed.settings || {}) });
+        saveState(); applyTheme();
+        if (!state.activeTimer) document.getElementById('tProduct').value = getInitialTimerProduct();
+        renderAll();
         toast('Varmuuskopio palautettu!');
       } catch (e) { toast('Virheellinen JSON-tiedosto.', 'err'); }
       ev.target.value = '';
@@ -2431,10 +3209,16 @@
       saveState(); renderAll(); toast('Esimerkkidata tyhjennetty.');
     });
 
+    // Close modals when tapping backdrop
+    document.querySelectorAll('.modal-backdrop').forEach(bd => {
+      bd.addEventListener('click', e => {
+        if (e.target === bd) bd.classList.remove('open');
+      });
+    });
+
     // ===== RENDER ALL =====
     function refreshDatalists() {
       document.getElementById('clientList').innerHTML = state.clients.map(c => `<option value="${esc(c.name)}">`).join('');
-      document.getElementById('productList').innerHTML = state.products.map(p => `<option value="${esc(p.name)}">`).join('');
     }
     function renderAll() {
       refreshDatalists();
@@ -2457,10 +3241,13 @@
     document.getElementById('tripFilterMonth').value = today.slice(0, 7);
     document.getElementById('bFrom').value = today.slice(0, 7) + '-01';
     document.getElementById('bTo').value = today;
+    expandedRegCats = new Set(getAllCategories());
     if (state.activeTimer) {
       document.getElementById('tClient').value = state.activeTimer.client;
       document.getElementById('tProduct').value = state.activeTimer.product;
       document.getElementById('tNote').value = state.activeTimer.note || '';
+    } else {
+      document.getElementById('tProduct').value = getInitialTimerProduct();
     }
     updateMaterialPreview();
     renderAll();
